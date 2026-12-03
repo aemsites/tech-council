@@ -355,7 +355,12 @@ function createAvatar(user, size) {
 
 async function fetchAccount() {
   try {
-    const resp = await fetch('/api/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    const resp = await fetch('/api/me', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(10000),
+    });
     if (resp.ok) {
       const user = await resp.json().catch(() => null);
       return user ? { user } : null;
@@ -387,6 +392,14 @@ async function decorateAccount(nav) {
   }
 
   const { user } = account;
+  if (user.isAdmin === true) {
+    const admin = document.createElement('a');
+    admin.href = '/admin/dashboard';
+    admin.className = 'nav-admin button';
+    admin.textContent = 'Admin';
+    if (/^\/admin(?:\/|$)/.test(window.location.pathname)) admin.setAttribute('aria-current', 'page');
+    tools.append(admin);
+  }
   const displayName = user.name || (user.email || '').split('@')[0];
   const accountLabel = user.picture || user.avatar
     ? `Account: ${displayName}` : `${initials(user)} account: ${displayName}`;

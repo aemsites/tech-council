@@ -386,6 +386,26 @@ homepage launcher; deploying block code alone does not create that page.
 
 ### Dashboard block
 
+The existing `/admin/dashboard` route now opens an admin console with Recordings,
+Events, Communities, and Resources/tools navigation. Module links use
+`?dashboard=recordings|events|communities|resources`; no additional authored pages
+are required. The header shows **Admin** only when the backend's `/api/me`
+returns the boolean `isAdmin: true`. Local preview accounts never grant admin access.
+
+The block verifies `/api/admin/dashboards` before loading any content and rechecks
+before refresh, preview, or publish. Signed-out, forbidden, unavailable, and invalid
+backend responses fail closed with no dataset loaded. The backend must enforce
+the allowlist and nginx must protect `/admin` and its EDS representations; hiding
+the button alone is not authorization. Configure `ADMIN_EMAILS` on the backend
+server, not here. Its README documents deployment and optional source-editor URLs.
+
+Communities use the actual authored `/fragments/communities-fragment.plain.html`
+directory, including its leads and channels. Their preview/publish controls target
+that fragment, not the page index. Other modules use their existing JSON feeds.
+Source edits stay in SharePoint, and AEM Sidekick retains separate publishing
+authorization. This console does not create a second content database or grant
+SharePoint/AEM permissions.
+
 The existing `/admin/dashboard` page uses a one-column `Dashboard (Recordings)`
 table with its JSON URL in the first content row, as text or a hyperlink.
 An optional second row contains the workbook hyperlink. Its **Edit Excel**
@@ -419,6 +439,9 @@ branch, or `main` on localhost and custom domains.
 
 Run the focused linters with `npx eslint blocks/dashboard/dashboard.js` and
 `npx stylelint blocks/dashboard/dashboard.css`.
+The isolated browser regression is
+`await (await import('/tests/admin.browser.js')).default()`; it intercepts all
+admin calls and mutations.
 
 1. Create a new repository based on the `aem-boilerplate` template and add a mountpoint in the `fstab.yaml`
 1. Add the [AEM Code Sync GitHub App](https://github.com/apps/aem-code-sync) to the repository

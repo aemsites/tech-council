@@ -554,9 +554,10 @@ header nav .nav-account .nav-popover a:focus-visible {
   outline: none;
 }
 
-header nav .nav-tools a.nav-signin:any-link {
+header nav .nav-tools :is(a.nav-signin, a.nav-admin):any-link {
   margin: 0;
   color: var(--tc-color-on-accent);
+  white-space: nowrap;
 }
 
 @media (width >= 900px) {
@@ -585,7 +586,7 @@ header nav .nav-tools a.nav-signin:any-link {
     min-height: 44px;
   }
 
-  header nav .nav-tools a.nav-signin:any-link {
+  header nav .nav-tools :is(a.nav-signin, a.nav-admin):any-link {
     box-sizing: border-box;
     display: inline-flex;
     align-items: center;

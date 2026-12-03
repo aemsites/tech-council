@@ -1,4 +1,5 @@
 import normalizeSheetRow from '../../utils/sheet.js';
+import renderAdminConsole, { fetchAdminDashboards, showAdminError } from './admin.js';
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -17,7 +18,7 @@ function safeUrl(value) {
   if (typeof value !== 'string' || !/^(https?:\/\/|\/(?!\/))/i.test(value.trim())) return null;
   try {
     const url = new URL(value.trim(), window.location.href);
-    return ['http:', 'https:'].includes(url.protocol) ? url : null;
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url : null;
   } catch {
     return null;
   }
@@ -95,7 +96,20 @@ async function completeSheet(sheet, source, name) {
   }
 }
 
-async function loadData(source) {
+async function loadData(source, format) {
+  if (format === 'communities') {
+    const response = await fetch(source, { credentials: 'same-origin', cache: 'no-store' });
+    if (!response.ok) throw new Error(`The community source returned HTTP ${response.status}.`);
+    const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const directory = doc.querySelector('.communities-card-list');
+    if (!directory) throw new Error('The source does not contain a community directory.');
+    const rows = [...directory.children].map((row) => ({
+      community: row.querySelector('strong')?.textContent.trim(),
+      leads: [...row.querySelectorAll('li')].map((item) => item.textContent.trim()),
+      channel: row.querySelector('a[href]')?.getAttribute('href') || '',
+    })).filter((row) => row.community);
+    return [{ name: 'Community directory', rows }];
+  }
   const json = await fetchJson(source);
   if (Array.isArray(json?.data)) {
     await completeSheet(json, source);
@@ -201,6 +215,7 @@ function publishingActions(sourceUrl, status, refresh) {
       status.setAttribute('role', 'status');
       status.textContent = `${text} request in progress...`;
       try {
+        await fetchAdminDashboards();
         const response = await fetch(
           `https://admin.hlx.page/${action}/aemsites/tech-council/${ref}${sourceUrl.pathname}`,
           {
@@ -237,7 +252,7 @@ function publishingActions(sourceUrl, status, refresh) {
   return controls;
 }
 
-export default async function decorate(block) {
+async function decorateDataset(block, options = {}) {
   const cell = block.querySelector(':scope > div > div');
   const rawSource = cell?.querySelector('a[href]')?.getAttribute('href') || cell?.textContent.trim();
   const sourceUrl = safeUrl(rawSource);
@@ -248,27 +263,27 @@ export default async function decorate(block) {
   // EDS feeds use the current origin, including when authored with the corporate site URL.
   const source = sourceUrl ? `${sourceUrl.pathname}${sourceUrl.search}` : null;
   const variants = [...block.classList].filter((name) => !['dashboard', 'block'].includes(name));
-  const title = label(variants.join(' ')) || 'Dashboard';
+  const title = options.title || label(variants.join(' ')) || 'Dashboard';
   block.replaceChildren();
   const header = element('div', 'dashboard-header');
   const intro = element('div');
   intro.append(element('p', 'dashboard-eyebrow', 'Content dashboard'));
   intro.append(element(document.querySelector('main h1') ? 'h2' : 'h1', '', title));
-  intro.append(element('p', 'dashboard-description', 'Browse and search every field in your data source.'));
+  intro.append(element('p', 'dashboard-description', options.description || 'Browse and search every field in your data source.'));
   header.append(intro);
   const actions = element('div', 'dashboard-actions');
   const actionStatus = element('p', 'dashboard-action-status');
   actionStatus.hidden = true;
   actionStatus.setAttribute('role', 'status');
   if (source) {
-    const link = element('a', 'dashboard-source', 'View JSON');
+    const link = element('a', 'dashboard-source', options.format === 'communities' ? 'View source' : 'View JSON');
     link.href = source;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     actions.append(link);
   }
   if (excelUrl) {
-    const edit = element('a', 'dashboard-source dashboard-edit', 'Edit Excel');
+    const edit = element('a', 'dashboard-source dashboard-edit', options.title ? 'Edit source' : 'Edit Excel');
     edit.href = excelUrl.href;
     edit.target = '_blank';
     edit.rel = 'noopener noreferrer';
@@ -289,8 +304,9 @@ export default async function decorate(block) {
     loading.setAttribute('role', 'status');
     content.replaceChildren(loading);
     try {
+      await fetchAdminDashboards();
       if (!source) throw new Error('Add an HTTP(S) JSON source link or path to the first block cell.');
-      const data = await loadData(source);
+      const data = await loadData(source, options.format);
       const tables = data.map(createTable);
       const total = data.reduce((sum, item) => sum + item.rows.length, 0);
       const fields = new Set(tables.flatMap((table) => table.columns)).size;
@@ -344,6 +360,34 @@ export default async function decorate(block) {
       block.setAttribute('aria-busy', 'false');
     }
   }
-  if (source) actions.append(publishingActions(sourceUrl, actionStatus, load));
+  if (source) {
+    const publishSource = options.publishPath ? safeUrl(options.publishPath) : sourceUrl;
+    actions.append(publishingActions(publishSource, actionStatus, load));
+  }
   await load();
+}
+
+export default async function decorate(block) {
+  const authored = block.cloneNode(true);
+  async function initialize() {
+    block.classList.remove('admin-console');
+    const loading = element('p', 'dashboard-loading', 'Verifying admin access...');
+    loading.setAttribute('role', 'status');
+    block.replaceChildren(loading);
+    block.setAttribute('aria-busy', 'true');
+    try {
+      const dashboards = await fetchAdminDashboards();
+      if (/^\/admin\/dashboard\/?$/.test(window.location.pathname)) {
+        await renderAdminConsole(block, dashboards, decorateDataset, authored);
+      } else {
+        block.replaceChildren(...[...authored.childNodes].map((node) => node.cloneNode(true)));
+        await decorateDataset(block);
+      }
+    } catch (error) {
+      showAdminError(block, error, initialize);
+    } finally {
+      block.setAttribute('aria-busy', 'false');
+    }
+  }
+  await initialize();
 }
