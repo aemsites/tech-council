@@ -188,6 +188,10 @@ export default async function testUIBlocks() {
     events.querySelector('.events-nav-next').click();
     await wait(700);
     assert(!eventSlides[1].inert && eventSlides[0].inert, 'Event navigation activates only the visible slide');
+    assert(
+      getComputedStyle(eventSlides[1].querySelector('.events-card')).opacity === '1',
+      'Loaded event cards remain visible with normal and reduced motion',
+    );
     assert(events.querySelector('[role="status"]').textContent === 'Slide 2 of 2', 'Event navigation announces its position');
     return ['Community content, links, layout and motion; filter rail bounds; footer fallback; accessible highlight and event carousels'];
   } finally {

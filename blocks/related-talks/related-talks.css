@@ -41,7 +41,7 @@
 }
 
 .related-talks .related-talks-link:hover {
-  box-shadow: 0 0 0 2px var(--tc-color-accent);
+  box-shadow: var(--tc-card-ring-hover);
 }
 
 .related-talks .related-talks-link:has(.related-talks-title-link:focus-visible) {

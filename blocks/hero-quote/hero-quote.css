@@ -54,62 +54,65 @@ main > .hero-quote-container {
 }
 
 /*
- * EXC home "widgets": below the greeting, every block sits on its own white
- * panel; a section heading and the block that follows it share one panel.
+ * Home widgets pair a white heading strip with a neutral inset for their cards.
  */
-main > .hero-quote-container ~ .section {
+main:has(> .doc-search-container) > .hero-quote-container ~ .section {
   margin: 0;
   padding: 0;
 }
 
-main > .hero-quote-container ~ .section > div {
+main:has(> .doc-search-container) > .hero-quote-container ~ .section > div {
   box-sizing: border-box;
   width: min(100% - 2 * var(--tc-space-200), var(--container-max-width));
   margin: 0 auto var(--tc-homepage-block-gap, var(--tc-space-200));
+  padding: 0;
+}
+
+main:has(> .doc-search-container) > .hero-quote-container ~ .section > div:has(.events, .communities-card-list, .icon-cards) {
   padding: var(--tc-space-200) 20px 20px;
-  background-color: var(--tc-color-surface);
+  border: 1px solid var(--tc-gray-300);
   border-radius: var(--tc-radius-card);
+  background-color: var(--tc-color-canvas);
 }
 
 /* widget header row */
-main > .hero-quote-container ~ .section > .section-heading-wrapper {
+main:has(> .doc-search-container) > .hero-quote-container ~ .section > .section-heading-wrapper:has(+ div :is(.events, .communities-card-list, .icon-cards)) {
   margin-bottom: 0;
-  padding-top: 14px;
-  padding-bottom: 0;
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
+  padding: var(--tc-space-200) 20px var(--tc-space-150);
+  border: 1px solid var(--tc-gray-300);
+  border-bottom: 0;
+  border-radius: var(--tc-radius-card) var(--tc-radius-card) 0 0;
+  background-color: var(--tc-color-surface);
 }
 
-main > .hero-quote-container ~ .section > .section-heading-wrapper + div {
-  padding-top: 10px;
+main:has(> .doc-search-container) > .hero-quote-container ~ .section > .section-heading-wrapper + div:has(.events, .communities-card-list, .icon-cards) {
+  border-top-color: var(--tc-gray-200);
   border-top-left-radius: 0;
   border-top-right-radius: 0;
 }
 
-main > .hero-quote-container ~ .section > div:has(> .block:empty) {
+main:has(> .doc-search-container) > .hero-quote-container ~ .section > div:has(> .block:empty) {
   display: none;
 }
 
 /* homepage promo banners (Be the next speaker / feedback) are retired from the
    dashboard; note-style CTAs elsewhere (e.g. /speaker email note) stay */
-main > .hero-quote-container ~ .section > .carousel-cta-wrapper:has(.carousel-cta-card:not(.is-note)) {
+main:has(> .doc-search-container) > .hero-quote-container ~ .section > .carousel-cta-wrapper:has(.carousel-cta-card:not(.is-note)) {
   display: none;
 }
 
 /* the AI prompt card sits on the canvas between the greeting and the widgets, like EXC */
-main > .hero-quote-container ~ .section > .doc-search-wrapper:has(.content-ai-search-launcher) {
+main:has(> .doc-search-container) > .hero-quote-container ~ .section > .doc-search-wrapper:has(.content-ai-search-launcher) {
   margin-bottom: var(--tc-homepage-block-gap, var(--tc-space-500));
   padding: 0;
   background-color: transparent;
 }
 
 /* Keep breathing room above the footer in addition to the panel gap. */
-main:has(> .hero-quote-container) {
-  padding-bottom: var(--tc-space-400);
-}
-
 main:has(> .hero-quote-container):has(> .doc-search-container) {
   --tc-homepage-block-gap: var(--tc-space-300);
+
+  padding-bottom: var(--tc-space-400);
 }
 
 @media (width >= 600px) {
@@ -117,7 +120,7 @@ main:has(> .hero-quote-container):has(> .doc-search-container) {
     --tc-homepage-block-gap: var(--tc-space-400);
   }
 
-  main > .hero-quote-container ~ .section > div {
+  main:has(> .doc-search-container) > .hero-quote-container ~ .section > div {
     width: min(100% - 2 * var(--tc-space-400), var(--container-max-width));
   }
 }

@@ -2,21 +2,22 @@
 
 /* Skip link for accessibility */
 header .skip-link {
-  position: absolute;
-  top: -100px;
+  position: fixed;
+  top: 0;
   left: 0;
-  z-index: 100;
+  z-index: 120;
   padding: 12px 20px;
   background: var(--tc-color-accent);
   color: var(--tc-color-on-accent);
   text-decoration: none;
   font-weight: 600;
   border-radius: 0 0 8px;
-  transition: top 0.2s ease;
+  transform: translateY(-120%);
+  transition: transform 0.2s ease;
 }
 
 header .skip-link:focus {
-  top: 0;
+  transform: translateY(0);
   outline: 2px solid var(--tc-color-focus);
   outline-offset: 2px;
 }
@@ -566,6 +567,33 @@ header nav .nav-tools a.nav-signin:any-link {
 
 /* mobile menu styles: larger tap targets and separators (mobile only) */
 @media (width < 900px) {
+  header nav {
+    gap: 0 8px;
+  }
+
+  header nav .nav-hamburger {
+    height: 44px;
+  }
+
+  header nav .nav-hamburger button,
+  header nav .nav-tool .nav-tool-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  header nav .nav-tools a.nav-signin:any-link {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
   header nav[aria-expanded='true'] .nav-sections ul > li {
     padding: 12px 0;
     border-bottom: 1px solid var(--tc-color-border);
@@ -587,6 +615,12 @@ header nav .nav-tools a.nav-signin:any-link {
     color: var(--tc-color-text-strong);
     font-weight: var(--tc-font-weight-bold);
     background-color: var(--tc-color-control);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  header .skip-link {
+    transition: none;
   }
 }
 

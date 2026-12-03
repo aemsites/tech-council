@@ -288,7 +288,7 @@ fieldset.recordings-filter-group {
 
 .recordings-list > li:hover,
 .recordings-list > li:focus-within {
-  box-shadow: 0 0 0 2px var(--tc-color-border-strong);
+  box-shadow: var(--tc-card-ring-hover);
 }
 
 .recordings-card-badge-new {

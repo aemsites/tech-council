@@ -275,6 +275,12 @@ function updateToolsList(block) {
   if (!listContainer) return;
 
   const rows = getFilteredData(block);
+  const status = block.querySelector('.tools-status');
+  if (status) {
+    status.textContent = rows.length
+      ? `${rows.length} tool${rows.length === 1 ? '' : 's'} found.`
+      : 'No tools match your search.';
+  }
   listContainer.innerHTML = '';
 
   if (rows.length === 0) {
@@ -290,6 +296,14 @@ function updateToolsList(block) {
 
 let toolsBlockCount = 0;
 
+function syncQueryState(block) {
+  const url = new URL(window.location.href);
+  ['q', 'type'].forEach((key) => url.searchParams.delete(key));
+  if (block.toolsSearchQuery) url.searchParams.set('q', block.toolsSearchQuery);
+  if (block.toolsActiveType !== 'all') url.searchParams.set('type', block.toolsActiveType);
+  window.history.replaceState(window.history.state, '', url);
+}
+
 /** Top toolbar: search bar + result count. */
 function createToolbar(block) {
   const toolbar = document.createElement('div');
@@ -302,9 +316,11 @@ function createToolbar(block) {
   search.className = 'tools-search';
   search.placeholder = 'Search tools…';
   search.setAttribute('aria-label', 'Search tools');
+  search.value = block.toolsSearchQuery;
 
   const applySearch = debounce(() => {
-    block.toolsSearchQuery = search.value;
+    block.toolsSearchQuery = search.value.trim();
+    syncQueryState(block);
     updateToolsList(block);
     updateFilterCounts(block);
   }, 180);
@@ -352,6 +368,7 @@ function createFilterBar(block) {
 
     btn.addEventListener('click', () => {
       block.toolsActiveType = f.value;
+      syncQueryState(block);
       bar.querySelectorAll('.tools-filter').forEach((b) => {
         const on = b.dataset.value === f.value;
         b.classList.toggle('is-active', on);
@@ -369,8 +386,10 @@ function createFilterBar(block) {
 /** Render tools with a top search bar and a card grid. */
 function renderFromSheet(block, data) {
   block.toolsData = data;
-  block.toolsSearchQuery = '';
-  block.toolsActiveType = 'all';
+  const params = new URL(window.location.href).searchParams;
+  block.toolsSearchQuery = params.get('q')?.trim() || '';
+  const type = params.get('type');
+  block.toolsActiveType = TYPE_FILTERS.some((filter) => filter.value === type) ? type : 'all';
 
   block.textContent = '';
 
@@ -385,7 +404,10 @@ function renderFromSheet(block, data) {
   emptyMsg.textContent = 'No tools match your search.';
   emptyMsg.hidden = true;
 
-  block.append(toolbar, filterBar, listContainer, emptyMsg);
+  const status = document.createElement('p');
+  status.className = 'tools-status visually-hidden';
+  status.setAttribute('role', 'status');
+  block.append(toolbar, filterBar, listContainer, emptyMsg, status);
   updateFilterCounts(block);
 
   updateToolsList(block);

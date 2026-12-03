@@ -222,7 +222,8 @@
   --tc-shell-height: 48px;
 
   /* elevation and outlines */
-  --tc-card-ring: 0 0 0 2px var(--tc-color-border);
+  --tc-card-ring: 0 0 0 1px var(--tc-gray-300);
+  --tc-card-ring-hover: 0 0 0 1px var(--tc-gray-400);
   --tc-shadow-elevated: 0 1px 4px rgb(0 0 0 / 15%);
   --tc-focus-ring: 0 0 0 2px var(--tc-color-surface), 0 0 0 4px var(--tc-color-focus);
 

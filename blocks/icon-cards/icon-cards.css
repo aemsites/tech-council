@@ -25,7 +25,7 @@
 
 .icon-cards > ul > li:hover,
 .icon-cards > ul > li:focus-within {
-  box-shadow: 0 0 0 2px var(--tc-color-border-strong);
+  box-shadow: var(--tc-card-ring-hover);
 }
 
 /* icon container - Experience Cloud tinted icon square */
@@ -222,7 +222,7 @@
 
 .icon-cards-carousel-wrapper .icon-cards-card:hover,
 .icon-cards-carousel-wrapper .icon-cards-card:focus-within {
-  box-shadow: 0 0 0 2px var(--tc-color-border-strong);
+  box-shadow: var(--tc-card-ring-hover);
 }
 
 /* Carousel Navigation - matching events style */

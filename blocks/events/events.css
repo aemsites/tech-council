@@ -213,7 +213,7 @@
 
 .events-card:hover,
 .events-card:focus-within {
-  box-shadow: 0 0 0 2px var(--tc-color-border-strong);
+  box-shadow: var(--tc-card-ring-hover);
 }
 
 .events-card-image {
@@ -527,15 +527,6 @@
   .events-indicator {
     transition: none;
   }
-}
-
-/* Loading state */
-.events-carousel-wrapper:not(.loaded) .events-card {
-  opacity: 0;
-}
-
-.events-carousel-wrapper.loaded .events-card {
-  opacity: 1;
 }
 
 

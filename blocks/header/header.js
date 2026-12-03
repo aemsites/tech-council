@@ -236,10 +236,19 @@ function handleScrollBehavior(navWrapper) {
  * @param {Element} block The header block element
  */
 function addSkipLink(block) {
+  const main = document.querySelector('main');
+  if (!main) return;
+  if (!main.id) main.id = 'main';
   const skipLink = document.createElement('a');
-  skipLink.href = '#main';
+  skipLink.href = `#${main.id}`;
   skipLink.className = 'skip-link';
   skipLink.textContent = 'Skip to main content';
+  skipLink.addEventListener('click', () => {
+    if (!main.hasAttribute('tabindex')) main.setAttribute('tabindex', '-1');
+    main.style.scrollMarginTop = 'calc(var(--nav-height) + 16px)';
+    main.focus({ preventScroll: true });
+    main.scrollIntoView({ behavior: 'instant', block: 'start' });
+  });
   block.prepend(skipLink);
 }
 
@@ -422,9 +431,6 @@ async function decorateAccount(nav) {
 }
 
 export default async function decorate(block) {
-  // Add skip link for accessibility
-  addSkipLink(block);
-
   // load nav as fragment
   const navMeta = getMetadata('nav');
   const navPath = navMeta ? new URL(navMeta, window.location).pathname : '/nav';
@@ -477,6 +483,7 @@ export default async function decorate(block) {
   navWrapper.className = 'nav-wrapper';
   navWrapper.append(nav);
   block.append(navWrapper);
+  addSkipLink(block);
 
   // Highlight active navigation item
   highlightActiveNav(nav);

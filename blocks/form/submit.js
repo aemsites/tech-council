@@ -1,6 +1,28 @@
 import { DEFAULT_THANK_YOU_MESSAGE, getSubmitBaseUrl } from './constant.js';
 
+const pendingSubmissions = new WeakMap();
+
+function scrollToFeedback(element) {
+  element.scrollIntoView({
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    block: 'center',
+  });
+}
+
+function finishSubmission(form) {
+  form.setAttribute('data-submitting', 'false');
+  form.setAttribute('aria-busy', 'false');
+  const { buttons = [], pending } = pendingSubmissions.get(form) || {};
+  buttons.forEach(({ button, children, disabled }) => {
+    button.replaceChildren(...children);
+    button.disabled = disabled;
+  });
+  pending?.remove();
+  pendingSubmissions.delete(form);
+}
+
 export function submitSuccess(e, form) {
+  finishSubmission(form);
   const { payload } = e;
   const redirectUrl = form.dataset.redirectUrl || payload?.body?.redirectUrl;
   const thankYouMsg = form.dataset.thankYouMsg || payload?.body?.thankYouMessage;
@@ -12,28 +34,29 @@ export function submitSuccess(e, form) {
       thankYouMessage = document.createElement('div');
       thankYouMessage.className = 'form-message success-message';
     }
+    thankYouMessage.setAttribute('role', 'status');
+    thankYouMessage.setAttribute('tabindex', '-1');
     thankYouMessage.innerHTML = thankYouMsg || DEFAULT_THANK_YOU_MESSAGE;
     form.parentNode.insertBefore(thankYouMessage, form);
-    if (thankYouMessage.scrollIntoView) {
-      thankYouMessage.scrollIntoView({ behavior: 'smooth' });
-    }
+    thankYouMessage.focus({ preventScroll: true });
+    scrollToFeedback(thankYouMessage);
     form.reset();
   }
-  form.setAttribute('data-submitting', 'false');
-  form.querySelector('button[type="submit"]').disabled = false;
 }
 
 export function submitFailure(e, form) {
+  finishSubmission(form);
   let errorMessage = form.querySelector('.form-message.error-message');
   if (!errorMessage) {
     errorMessage = document.createElement('div');
     errorMessage.className = 'form-message error-message';
   }
-  errorMessage.innerHTML = 'Some error occured while submitting the form'; // TODO: translation
+  errorMessage.textContent = 'We could not submit your form. Your entries have been kept. Please try again.';
+  errorMessage.setAttribute('role', 'alert');
+  errorMessage.setAttribute('tabindex', '-1');
   form.prepend(errorMessage);
-  errorMessage.scrollIntoView({ behavior: 'smooth' });
-  form.setAttribute('data-submitting', 'false');
-  form.querySelector('button[type="submit"]').disabled = false;
+  errorMessage.focus({ preventScroll: true });
+  scrollToFeedback(errorMessage);
 }
 
 function generateUnique() {
@@ -132,24 +155,34 @@ async function submitDocBasedForm(form, captcha) {
 
 export async function handleSubmit(e, form, captcha) {
   e.preventDefault();
+  if (form.getAttribute('data-submitting') === 'true') return;
   const valid = form.checkValidity();
   if (valid) {
-    e.submitter?.setAttribute('disabled', '');
-    if (form.getAttribute('data-submitting') !== 'true') {
-      form.setAttribute('data-submitting', 'true');
-
-      // hide error message in case it was shown before
-      form.querySelectorAll('.form-message.show').forEach((el) => el.classList.remove('show'));
-
-      if (form.dataset.source === 'sheet') {
-        await submitDocBasedForm(form, captcha);
-      }
+    form.querySelectorAll('.form-message').forEach((el) => el.remove());
+    form.parentNode.querySelector('.success-message')?.remove();
+    form.setAttribute('data-submitting', 'true');
+    form.setAttribute('aria-busy', 'true');
+    const buttons = [...form.querySelectorAll('button[type="submit"]')].map((button) => ({
+      button, children: [...button.childNodes], disabled: button.disabled,
+    }));
+    buttons.forEach(({ button }) => {
+      button.disabled = true;
+      button.textContent = 'Submitting…';
+    });
+    const pending = document.createElement('div');
+    pending.className = 'form-message pending-message';
+    pending.setAttribute('role', 'status');
+    pending.textContent = 'Submitting your form…';
+    form.before(pending);
+    pendingSubmissions.set(form, { buttons, pending });
+    if (form.dataset.source === 'sheet') {
+      await submitDocBasedForm(form, captcha);
     }
   } else {
     const firstInvalidEl = form.querySelector(':invalid:not(fieldset)');
     if (firstInvalidEl) {
-      firstInvalidEl.focus();
-      firstInvalidEl.scrollIntoView({ behavior: 'smooth' });
+      firstInvalidEl.focus({ preventScroll: true });
+      scrollToFeedback(firstInvalidEl);
     }
   }
 }

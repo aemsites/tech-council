@@ -166,21 +166,37 @@ export function createHelpText(fd) {
 
 export function updateOrCreateInvalidMsg(fieldElement, msg) {
   const container = getFieldContainer(fieldElement);
-  let element = container.querySelector(':scope > .field-description');
-  if (!element) {
-    element = createHelpText({ id: fieldElement.id });
-    container.append(element);
-  }
+  const grouped = fieldElement.type === 'radio' || fieldElement.type === 'checkbox';
+  const controls = grouped
+    ? [...container.querySelectorAll('input')].filter((input) => input.name === fieldElement.name)
+    : [fieldElement];
+  let element = container.querySelector(':scope > .field-error');
+  const errorId = element?.id || `${container.dataset.id || fieldElement.id}-error`;
   if (msg) {
+    if (!element) {
+      element = createHelpText({ id: fieldElement.id, description: '' });
+      element.id = errorId;
+      element.classList.add('field-error');
+      container.append(element);
+    }
     container.classList.add('field-invalid');
     element.textContent = msg;
-  } else if (container.dataset.description) {
+  } else {
+    element?.remove();
     container.classList.remove('field-invalid');
-    element.innerHTML = container.dataset.description;
-  } else if (element) {
-    element.remove();
-    container?.classList?.remove('field-invalid');
   }
+  controls.forEach((control) => {
+    const descriptions = (control.getAttribute('aria-describedby') || '').split(/\s+/)
+      .filter((id) => id && id !== errorId);
+    if (msg) {
+      control.setAttribute('aria-invalid', 'true');
+      descriptions.push(errorId);
+    } else {
+      control.removeAttribute('aria-invalid');
+    }
+    if (descriptions.length) control.setAttribute('aria-describedby', descriptions.join(' '));
+    else control.removeAttribute('aria-describedby');
+  });
   return element;
 }
 

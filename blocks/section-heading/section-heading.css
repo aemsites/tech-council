@@ -11,7 +11,7 @@
 .section-heading h2 {
   margin: 0 0 var(--tc-space-50) 0;
   font-family: var(--tc-font-family);
-  font-size: var(--tc-font-size-300);
+  font-size: var(--tc-font-size-500);
   font-weight: var(--tc-font-weight-bold);
   line-height: var(--tc-line-height-heading);
   letter-spacing: normal;

@@ -432,7 +432,7 @@ function buildRecordingsCard(row, rowIdx) {
   const title = normalizeField(row.title);
   const card = document.createElement('div');
   card.className = 'recordings-card-link';
-  const titleEl = document.createElement('h3');
+  const titleEl = document.createElement('h2');
   titleEl.className = 'recordings-title';
   if (title) {
     const url = new URL(window.location.href);
