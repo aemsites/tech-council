@@ -31,11 +31,6 @@
     scrollbar-gutter: stable;
     scroll-padding-block: var(--tc-space-200);
   }
-
-  .recordings-sidebar .recordings-tag-options {
-    max-height: none;
-    overflow: visible;
-  }
 }
 
 .recordings-filter-group {
@@ -53,9 +48,18 @@ fieldset.recordings-filter-group {
 }
 
 .recordings-tag-options {
-  max-height: 18rem;
+  box-sizing: border-box;
+  height: 18rem;
+  max-height: 40dvh;
+  padding-block: var(--tc-space-50);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+
+.recordings-tag-options .recordings-filter-option {
+  flex-shrink: 0;
 }
 
 .recordings-filter-group:last-child {
@@ -289,6 +293,12 @@ fieldset.recordings-filter-group {
 .recordings-list > li:hover,
 .recordings-list > li:focus-within {
   box-shadow: var(--tc-card-ring-hover);
+}
+
+.recordings-learning-link {
+  display: inline-block;
+  margin: 0 0 20px;
+  font-weight: var(--tc-font-weight-bold);
 }
 
 .recordings-card-badge-new {

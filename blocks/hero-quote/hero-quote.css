@@ -68,7 +68,7 @@ main:has(> .doc-search-container) > .hero-quote-container ~ .section > div {
   padding: 0;
 }
 
-main:has(> .doc-search-container) > .hero-quote-container ~ .section > div:has(.events, .communities-card-list, .icon-cards) {
+main:has(> .doc-search-container) > .hero-quote-container ~ .section > div:has(.events, .communities-card-list, .icon-cards, .learning-paths) {
   padding: var(--tc-space-200) 20px 20px;
   border: 1px solid var(--tc-gray-300);
   border-radius: var(--tc-radius-card);
@@ -76,7 +76,7 @@ main:has(> .doc-search-container) > .hero-quote-container ~ .section > div:has(.
 }
 
 /* widget header row */
-main:has(> .doc-search-container) > .hero-quote-container ~ .section > .section-heading-wrapper:has(+ div :is(.events, .communities-card-list, .icon-cards)) {
+main:has(> .doc-search-container) > .hero-quote-container ~ .section > .section-heading-wrapper:has(+ div :is(.events, .communities-card-list, .icon-cards, .learning-paths)) {
   margin-bottom: 0;
   padding: var(--tc-space-200) 20px var(--tc-space-150);
   border: 1px solid var(--tc-gray-300);
@@ -85,7 +85,7 @@ main:has(> .doc-search-container) > .hero-quote-container ~ .section > .section-
   background-color: var(--tc-color-surface);
 }
 
-main:has(> .doc-search-container) > .hero-quote-container ~ .section > .section-heading-wrapper + div:has(.events, .communities-card-list, .icon-cards) {
+main:has(> .doc-search-container) > .hero-quote-container ~ .section > .section-heading-wrapper + div:has(.events, .communities-card-list, .icon-cards, .learning-paths) {
   border-top-color: var(--tc-gray-200);
   border-top-left-radius: 0;
   border-top-right-radius: 0;

@@ -2,6 +2,12 @@ import { decorateIcons } from '../../scripts/aem.js';
 import { fetchPlaceholders } from '../../scripts/placeholders.js';
 import normalizeSheetRow from '../../utils/sheet.js';
 import updatePageMetadata, { metadataDate, metadataList } from '../../utils/metadata.js';
+import fetchRecordingCatalog from '../../utils/recordings-data.js';
+import { normalizeTitle } from '../../utils/learning-paths.js';
+import {
+  eventField, eventUrl, getEventSchedule, eventState, outlookEventUrl, createEventCalendar,
+} from '../../utils/event-schedule.js';
+import appendSpeakerLinks from '../../utils/recording-speakers.js';
 
 const EVENTS_SHEET_PATH = '/forms/events-form/events.json?sheet=events';
 const EVENTS_SHEET_ORIGIN = 'https://main--tech-council--aemsites.aem.page';
@@ -58,71 +64,64 @@ function normalizeField(value) {
   return isEmptyField(value) ? '' : String(value).trim();
 }
 
-function parseEventDate(value) {
-  if (isEmptyField(value)) return null;
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function isSafeUrl(url) {
-  if (!url || typeof url !== 'string') return false;
-  const t = url.trim();
-  if (t === '') return false;
-  try {
-    const u = new URL(t, window.location.origin);
-    return u.protocol === 'http:' || u.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
-function formatEventDate(date) {
+function formatEventDate(date, timeZone) {
   if (!date) return '';
   return new Intl.DateTimeFormat(undefined, {
     weekday: 'short',
     year: 'numeric',
     month: 'short',
     day: 'numeric',
+    ...(timeZone ? { timeZone } : {}),
   }).format(date);
 }
 
-function formatEventTime(date) {
+function formatEventTime(date, timeZone, showZone = false) {
   if (!date) return '';
   return new Intl.DateTimeFormat(undefined, {
     hour: '2-digit',
     minute: '2-digit',
+    ...(timeZone ? { timeZone } : {}),
+    ...(showZone ? { timeZoneName: 'short' } : {}),
   }).format(date);
 }
 
 /** Calendar-leaf tile (month over day) shown in the card's top band. */
-function buildCalendarTile(date) {
+function buildCalendarTile(date, timeZone) {
   const tile = document.createElement('span');
   tile.className = 'events-card-cal';
+  tile.setAttribute('aria-hidden', 'true');
+  const options = timeZone ? { timeZone } : {};
   const month = document.createElement('span');
   month.className = 'events-card-cal-month';
-  month.textContent = new Intl.DateTimeFormat(undefined, { month: 'short' }).format(date);
+  month.textContent = new Intl.DateTimeFormat(undefined, { month: 'short', ...options }).format(date);
   const day = document.createElement('span');
   day.className = 'events-card-cal-day';
-  day.textContent = new Intl.DateTimeFormat(undefined, { day: 'numeric' }).format(date);
+  day.textContent = new Intl.DateTimeFormat(undefined, { day: 'numeric', ...options }).format(date);
   tile.append(month, day);
   return tile;
 }
 
 function filterAndSortEvents(data) {
-  const now = new Date();
   const maxEvents = 10;
 
-  const parsed = data.map((row) => ({
-    ...row,
-    parsedDate: parseEventDate(row.datetime),
-  }));
+  const parsed = data.map((row) => {
+    const schedule = getEventSchedule(row);
+    const room = normalizeField(row.meetingroom);
+    return {
+      ...row,
+      meetingroom: /^(none|n\/a)$/i.test(room) ? '' : room,
+      schedule,
+      state: eventState(schedule),
+      parsedDate: schedule.start || schedule.wallDate,
+    };
+  });
 
   const upcoming = parsed
-    .filter((e) => e.parsedDate && e.parsedDate >= now)
+    .filter((e) => ['upcoming', 'live', 'started', 'unconfirmed'].includes(e.state))
     .sort((a, b) => a.parsedDate - b.parsedDate);
 
   const past = parsed
-    .filter((e) => e.parsedDate && e.parsedDate < now)
+    .filter((e) => e.state === 'past')
     .sort((a, b) => b.parsedDate - a.parsedDate);
 
   const noDates = parsed.filter((e) => !e.parsedDate);
@@ -178,24 +177,140 @@ function buildNoUpcomingBanner() {
   return banner;
 }
 
-function buildEventCard(row) {
+function actionLink(label, url, className = '') {
+  const link = document.createElement('a');
+  link.textContent = label;
+  link.href = url;
+  link.className = className;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  return link;
+}
+
+function buildCalendarActions(row) {
+  const details = document.createElement('details');
+  details.className = 'events-calendar';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Add to calendar';
+  const actions = document.createElement('div');
+  actions.className = 'events-calendar-options';
+  const outlook = actionLink(
+    'Open in Outlook',
+    outlookEventUrl(row, row.schedule, window.location.origin),
+  );
+  const download = document.createElement('button');
+  download.type = 'button';
+  download.textContent = 'Download .ics';
+  const note = document.createElement('p');
+  note.className = 'events-calendar-note';
+  note.textContent = 'The .ics file includes a 15-minute reminder. Outlook uses your default reminders.';
+  if (!row.schedule.end) {
+    note.textContent += ' End time is not provided; confirm the duration before saving.';
+  }
+  const status = document.createElement('p');
+  status.className = 'events-calendar-note';
+  status.setAttribute('role', 'status');
+  download.addEventListener('click', () => {
+    const file = createEventCalendar(row, row.schedule, window.location.origin);
+    const url = URL.createObjectURL(new Blob([file], { type: 'text/calendar;charset=utf-8' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `${eventField(row.title).replace(/[^a-z0-9]+/gi, '-').slice(0, 80) || 'event'}.ics`;
+    anchor.hidden = true;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    status.textContent = 'Calendar file prepared. Open it in your calendar to save the event.';
+  });
+  details.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    details.open = false;
+    summary.focus();
+  });
+  actions.append(outlook, download, note, status);
+  details.append(summary, actions);
+  return details;
+}
+
+function appendEventActions(body, row, recordings) {
+  const previous = body.querySelector('.events-card-actions');
+  if (previous?.contains(document.activeElement)) {
+    previous.addEventListener('focusout', () => {
+      requestAnimationFrame(() => {
+        if (body.isConnected) appendEventActions(body, row, recordings);
+      });
+    }, { once: true });
+    return;
+  }
+  previous?.remove();
+  const actions = document.createElement('div');
+  actions.className = 'events-card-actions';
+  if (['upcoming', 'live', 'started', 'unconfirmed'].includes(row.state)) {
+    const registration = eventUrl(row.registrationlink || row.rsvplink);
+    const meeting = eventUrl(row.meetinglink);
+    if (registration) actions.append(actionLink('Register', registration, 'events-card-join'));
+    if (meeting) actions.append(actionLink('Join meeting', meeting, 'events-card-meeting'));
+    if (row.schedule.calendarReady) actions.append(buildCalendarActions(row));
+    else {
+      const note = document.createElement('p');
+      note.className = 'events-calendar-note';
+      note.textContent = `${row.schedule.issue} Calendar options will be available once confirmed.`;
+      actions.append(note);
+    }
+  } else if (row.state === 'past') {
+    const title = normalizeTitle(eventField(row.recordingtitle) || row.title);
+    const recording = recordings.find((item) => normalizeTitle(item.title) === title);
+    const watch = recording
+      ? `/recordings?${new URLSearchParams({ talk: recording.title })}` : eventUrl(row.recordinglink);
+    const slides = eventUrl(eventField(row.presentationlink) || recording?.presentationlink);
+    if (watch) {
+      const link = document.createElement('a');
+      link.href = watch;
+      link.textContent = 'Watch recording';
+      if (!recording) {
+        link.target = '_blank';
+        link.rel = 'noopener';
+      }
+      actions.append(link);
+    }
+    if (slides) actions.append(actionLink('View slides', slides));
+    if (!actions.children.length) {
+      const browse = document.createElement('a');
+      browse.href = RECORDINGS_PATH;
+      browse.textContent = 'Browse recordings';
+      actions.append(browse);
+    }
+  }
+  if (actions.children.length) body.append(actions);
+}
+
+function buildEventCard(row, recordings) {
   const li = document.createElement('li');
   li.className = 'events-card';
 
-  const isUpcoming = row.parsedDate && row.parsedDate >= new Date();
+  const isUpcoming = ['upcoming', 'live', 'started', 'unconfirmed'].includes(row.state);
   li.classList.add(isUpcoming ? 'is-upcoming' : 'is-past');
 
   const badge = document.createElement('span');
   badge.className = 'events-card-badge';
-  badge.textContent = isUpcoming ? formatRelativeBadge(row.parsedDate) : 'Past';
-  badge.setAttribute('aria-hidden', 'true');
+  const badges = {
+    live: 'Live now',
+    started: 'Started today',
+    past: 'Past',
+    unconfirmed: 'Time unconfirmed',
+    unscheduled: 'Date to be confirmed',
+  };
+  badge.textContent = badges[row.state] || formatRelativeBadge(row.parsedDate);
 
   // Tinted top band — gives the card visual weight comparable to the photo
   // band on community cards. Decorative: the full date is repeated below.
   const head = document.createElement('div');
   head.className = 'events-card-head';
-  head.setAttribute('aria-hidden', 'true');
-  if (row.parsedDate) head.append(buildCalendarTile(row.parsedDate));
+  const displayZone = row.schedule.start ? undefined : 'UTC';
+  if (row.parsedDate) head.append(buildCalendarTile(row.parsedDate, displayZone));
   head.append(badge);
   li.prepend(head);
 
@@ -212,12 +327,20 @@ function buildEventCard(row) {
   if (speakerName) {
     const speaker = document.createElement('p');
     speaker.className = 'events-card-speaker';
-    speaker.textContent = `By ${speakerName}`;
+    speaker.append(document.createTextNode('By '));
+    appendSpeakerLinks(speaker, row);
     body.append(speaker);
   }
 
-  const dateStr = formatEventDate(row.parsedDate);
-  const timeStr = formatEventTime(row.parsedDate);
+  const dateStr = formatEventDate(row.parsedDate, displayZone);
+  let timeStr = formatEventTime(row.parsedDate, displayZone, !!row.schedule.start);
+  if (row.schedule.end) {
+    const endDay = formatEventDate(row.schedule.end);
+    const endTime = formatEventTime(row.schedule.end, undefined, true);
+    timeStr = endDay === dateStr
+      ? `${formatEventTime(row.parsedDate)} - ${endTime}`
+      : `${timeStr} - ${endDay}, ${endTime}`;
+  }
   if (dateStr) {
     const dateEl = document.createElement('p');
     dateEl.className = 'events-card-date';
@@ -227,6 +350,21 @@ function buildEventCard(row) {
     dateEl.append(calIcon);
     dateEl.append(document.createTextNode(timeStr ? `${dateStr}, ${timeStr}` : dateStr));
     body.append(dateEl);
+    const timeNote = document.createElement('p');
+    timeNote.className = 'events-card-time-note';
+    const viewerZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    timeNote.textContent = row.schedule.start ? `Your time zone: ${viewerZone}`
+      : (row.schedule.zone ? 'Event time needs confirmation' : 'Time zone not provided');
+    body.append(timeNote);
+    if (row.state === 'started') {
+      timeNote.textContent += '. End time not provided.';
+    }
+    if (row.schedule.start && row.schedule.zone && row.schedule.zone !== viewerZone) {
+      const originalTime = document.createElement('p');
+      originalTime.className = 'events-card-time-note';
+      originalTime.textContent = `Event time: ${formatEventDate(row.schedule.start, row.schedule.zone)}, ${formatEventTime(row.schedule.start, row.schedule.zone, true)}`;
+      body.append(originalTime);
+    }
   }
 
   const room = normalizeField(row.meetingroom);
@@ -250,16 +388,7 @@ function buildEventCard(row) {
     body.append(tagEl);
   }
 
-  const meetingLink = normalizeField(row.meetinglink);
-  if (isUpcoming && meetingLink && isSafeUrl(meetingLink)) {
-    const joinBtn = document.createElement('a');
-    joinBtn.href = meetingLink;
-    joinBtn.className = 'events-card-join';
-    joinBtn.textContent = 'Join Meeting';
-    joinBtn.setAttribute('target', '_blank');
-    joinBtn.setAttribute('rel', 'noopener');
-    body.append(joinBtn);
-  }
+  appendEventActions(body, row, recordings);
 
   li.append(body);
   decorateIcons(li);
@@ -364,7 +493,7 @@ export default async function decorate(block) {
 
   const { events, hasUpcoming } = filterAndSortEvents(data);
 
-  const cards = events.map((row) => buildEventCard(row));
+  const cards = events.map((row) => buildEventCard(row, []));
 
   const cardsPerSlide = 3;
   const slides = [];
@@ -419,9 +548,9 @@ export default async function decorate(block) {
         '@type': 'ItemList',
         itemListElement: events.map((row, index) => {
           const event = { '@type': 'Event', name: normalizeField(row.title) };
-          const date = metadataDate(row.datetime);
-          // The sheet has local times without an offset; do not invent a time zone.
+          const date = row.schedule.start?.toISOString() || metadataDate(row.datetime);
           if (date) event.startDate = date;
+          if (row.schedule.end) event.endDate = row.schedule.end.toISOString();
           const room = normalizeField(row.meetingroom);
           if (room) event.location = { '@type': 'Place', name: room };
           const speakers = metadataList(normalizeField(row.speaker));
@@ -441,5 +570,19 @@ export default async function decorate(block) {
     carouselWrapper.append(status);
     bindCarouselEvents(block);
     updateCarousel(block, 0);
+  }
+
+  // Catch-up discovery must not delay meeting access or replace a focused action.
+  if (events.some((row) => row.state === 'past')) {
+    fetchRecordingCatalog().then((recordings) => {
+      if (!block.contains(cards[0])) return;
+      events.forEach((row, index) => {
+        if (row.state === 'past') {
+          appendEventActions(cards[index].querySelector('.events-card-body'), row, recordings);
+        }
+      });
+    }).catch(() => {
+      // Authored resources and the recordings-library fallback remain usable.
+    });
   }
 }

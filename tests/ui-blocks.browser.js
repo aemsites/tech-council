@@ -93,7 +93,15 @@ export default async function testUIBlocks() {
       assert(sidebar.getBoundingClientRect().bottom <= window.innerHeight, 'The entire rail is reachable at the top of the page');
       assert(getComputedStyle(sidebar).overflowY === 'auto', 'The rail can scroll independently');
       const tags = sidebar.querySelector('.recordings-tag-options');
-      assert(getComputedStyle(tags).maxHeight === 'none', 'Tags do not introduce a competing desktop scroller');
+      assert(tags.clientHeight > 0 && tags.clientHeight <= window.innerHeight * 0.4, 'Tags have a bounded height');
+      assert(getComputedStyle(tags).overflowY === 'auto', 'Tags have their own scrollbar');
+      if (tags.scrollHeight > tags.clientHeight) {
+        const railScroll = sidebar.scrollTop;
+        tags.scrollTop = tags.scrollHeight;
+        assert(tags.scrollTop > 0, 'The full tag list remains scrollable');
+        assert(sidebar.scrollTop === railScroll, 'Scrolling tags does not move the other filters');
+        tags.scrollTop = 0;
+      }
     }
 
     const community = document.createElement('div');

@@ -752,6 +752,11 @@ function renderFromSheet(block, data) {
   status.className = 'recordings-status';
   status.setAttribute('role', 'status');
   main.append(status);
+  const paths = document.createElement('a');
+  paths.className = 'recordings-learning-link';
+  paths.href = '/recordings?view=paths';
+  paths.textContent = 'Explore learning paths';
+  main.append(paths);
 
   const listContainer = document.createElement('ul');
   listContainer.className = 'recordings-list';
@@ -1512,9 +1517,20 @@ async function renderTalkDetail(block, data, talk) {
  */
 export default async function decorate(block) {
   const [data] = await Promise.all([fetchRecordingsData(), loadLikes()]);
-  const talk = new URLSearchParams(window.location.search).get('talk')?.trim();
+  const params = new URLSearchParams(window.location.search);
+  const talk = params.get('talk')?.trim();
   if (talk) {
     await renderTalkDetail(block, data, talk);
+    if (params.has('path')) {
+      const { addLearningContext } = await import('../learning-paths/learning-paths.js');
+      await addLearningContext(block, data);
+    }
+  } else if (params.has('path') || params.get('view') === 'paths') {
+    const paths = buildBlock('learning-paths', '');
+    paths.learningPathsData = data;
+    block.replaceChildren(paths);
+    decorateBlock(paths);
+    await loadBlock(paths);
   } else if (data.length > 0) {
     renderFromSheet(block, data);
   } else {

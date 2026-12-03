@@ -141,6 +141,60 @@ Agent Skills directory.
 
 ## Local development
 
+### Curated learning paths
+
+The homepage automatically shows learning paths alongside the existing content
+sections. The recordings library links to `/recordings?view=paths`; an individual
+path uses `/recordings?path=mcp-in-practice`. Talk links retain their path context
+and provide completion controls and navigation to the next talk.
+
+Edit the ordered curricula and related resource names in `utils/learning-paths.js`.
+Each step resolves to an exact recording title after case/whitespace normalization;
+missing talks stay visible as unavailable rather than being replaced by guesses.
+Keep path and step IDs stable to preserve completion history. Resource names link
+to the existing resource search, and speaker names link to the recordings filter.
+
+Completion is explicitly marked by the viewer, not inferred from video playback.
+It is saved in this browser's local storage, not to an account or across devices.
+If storage is unavailable, the UI explains that changes last on the current page
+only. Viewers can unmark talks or reset an individual path.
+
+### Event participation and calendars
+
+Event cards display confirmed schedules in the viewer's time zone, with the
+original event time where an IANA zone is available. Register opens the authored
+registration service; the site does not create registrations or claim an RSVP
+has been confirmed. Meeting access remains available during a known event or
+on its displayed day if no end time was authored.
+
+The events sheet supports these optional columns in addition to its existing
+`Title`, `DateTime`, `MeetingRoom`, `MeetingLink`, `Speaker`, and `Tag` fields:
+
+| Column | Purpose |
+| --- | --- |
+| `TimeZone` | IANA zone, such as `Asia/Kolkata` or `America/Los_Angeles`, for a local `DateTime`. |
+| `EndDateTime` | Explicit end in the event zone, or an ISO timestamp with an offset. |
+| `DurationMinutes` | Positive duration when no `EndDateTime` is provided. |
+| `RegistrationLink` | HTTP(S) registration/RSVP URL. |
+| `RecordingTitle` | Exact recording title when it differs from the event title. |
+| `RecordingLink`, `PresentationLink` | Direct catch-up resources when needed. |
+| `EventId` | Stable identity for calendar exports. |
+| `EventUrl`, `Description` | Optional event page and calendar description. |
+
+Use an ISO `DateTime` with an explicit offset (for example
+`2027-01-21T11:30:00+05:30`) or provide a valid `TimeZone` for a local value.
+Legacy values without a zone retain their authored wall time and are labeled
+accordingly. Nonexistent or ambiguous DST wall times require an explicit offset.
+Calendar actions stay unavailable until the schedule is unambiguous; invalid
+authored ends also require correction. No duration or time zone is invented.
+
+Add to calendar offers Outlook compose and a downloadable `.ics` file. Viewers
+must save/import the event themselves. The file includes a 15-minute reminder;
+Outlook uses the viewer's own calendar defaults. Unknown end times are omitted
+and the UI asks viewers to confirm the duration. Past events link to matching
+recordings and slides using `RecordingTitle`, or an exact event-title match,
+with safe authored URLs as fallbacks. No fuzzy recording associations are made.
+
 ### Page metadata and indexing
 
 Individual recording pages publish `speakers`, `tags`, `keywords`, `recording-date`,
@@ -160,8 +214,9 @@ pages. Author `speakers`, `tags`, `keywords`, `content-type` and `publication-da
 in the EDS Metadata table where relevant; speaker names are not treated as authors.
 Community detail pages use the selected community's name and description without
 collapsing their `name` URL identity. The events page describes only the displayed
-events and their known speakers/topics/locations. Its dates omit times because the
-sheet does not specify a time-zone offset. Submitter identities, email addresses,
+events and their known speakers/topics/locations. Confirmed event instants include
+their UTC time; events without a confirmed time zone expose only their date.
+Submitter identities, email addresses,
 comments and other incidental sheet fields are not added to metadata.
 
 These enhancements are browser-generated: a JavaScript-rendering indexer must
