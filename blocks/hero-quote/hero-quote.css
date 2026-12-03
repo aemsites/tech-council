@@ -138,4 +138,26 @@ main:has(> .hero-quote-container) {
 .hero-quote-slide.active {
   position: relative;
   opacity: 1;
-} 
+}
+
+.hero-quote-controls {
+  display: flex;
+  justify-content: center;
+  gap: var(--tc-space-100);
+  margin-top: var(--tc-space-200);
+}
+
+.hero-quote-controls button {
+  margin: 0;
+}
+
+.hero-quote-controls button:focus-visible {
+  outline: 2px solid var(--tc-color-focus);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-quote-slide {
+    transition: none;
+  }
+}

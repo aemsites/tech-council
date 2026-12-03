@@ -41,7 +41,7 @@ function highlightFromQuery(root) {
       if (!el) return true;
       const tag = el.tagName;
       return ['SCRIPT', 'STYLE', 'NOSCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'SVG'].includes(tag)
-        || el.closest('.hlx-highlight');
+        || el.closest('.hlx-highlight, .visually-hidden, [inert], [hidden]');
     };
 
     const walker = document.createTreeWalker(
@@ -97,7 +97,15 @@ function highlightFromQuery(root) {
     }
 
     if (highlights.length > 0 && !window.location.hash) {
-      highlights[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+      let disclosure = highlights[0].closest('details');
+      while (disclosure) {
+        disclosure.open = true;
+        disclosure = disclosure.parentElement?.closest('details');
+      }
+      highlights[0].scrollIntoView({
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        block: 'center',
+      });
     }
   } catch (e) {
     // eslint-disable-next-line no-console
@@ -163,12 +171,23 @@ function buildAutoBlocks(main) {
  */
 // eslint-disable-next-line import/prefer-default-export
 export function decorateMain(main) {
+  main.querySelectorAll('.fjsearch').forEach((block) => {
+    if (!block.children.length && !block.textContent.trim()) block.remove();
+  });
   // hopefully forward compatible button decoration
   decorateButtons(main);
   decorateIcons(main);
   buildAutoBlocks(main);
   decorateSections(main);
   decorateBlocks(main);
+}
+
+function ensurePageHeading(main, doc) {
+  if (main.querySelector('h1')) return;
+  const heading = doc.createElement('h1');
+  heading.className = 'visually-hidden';
+  heading.textContent = doc.title || 'Tech Council';
+  (main.querySelector('.section > div') || main).prepend(heading);
 }
 
 /**
@@ -236,6 +255,7 @@ async function loadLazy(doc) {
   }
 
   updatePageMetadata({}, doc);
+  ensurePageHeading(main, doc);
 
   // Highlight and optionally scroll to matches from ?highlight= query param
   if (main) highlightFromQuery(main);

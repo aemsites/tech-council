@@ -13,6 +13,11 @@ export default async function decorate(block) {
 
   // decorate footer DOM
   block.textContent = '';
+  if (!fragment) {
+    block.hidden = true;
+    return;
+  }
+  block.hidden = false;
   const footer = document.createElement('div');
   while (fragment.firstElementChild) footer.append(fragment.firstElementChild);
 

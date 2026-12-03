@@ -276,6 +276,18 @@ function createCarouselControls(placeholders) {
   return navButtons;
 }
 
+function updateCarouselState(block, slides, index) {
+  slides.forEach((slide, i) => {
+    slide.inert = i !== index;
+    slide.setAttribute('aria-hidden', String(i !== index));
+  });
+  block.classList.toggle('at-start', index === 0);
+  block.classList.toggle('at-end', index === slides.length - 1);
+  block.dataset.currentSlide = index;
+  const status = block.querySelector('.events-carousel-status');
+  if (status) status.textContent = `Slide ${index + 1} of ${slides.length}`;
+}
+
 function updateCarousel(block, slideIndex) {
   const container = block.querySelector('.events-carousel-container');
   const slides = block.querySelectorAll('.events-carousel-slide');
@@ -286,10 +298,11 @@ function updateCarousel(block, slideIndex) {
   if (idx < 0) idx = maxIndex;
   else if (idx > maxIndex) idx = 0;
 
-  container.scrollTo({ left: slides[idx].offsetLeft, behavior: 'smooth' });
-  block.classList.toggle('at-start', idx === 0);
-  block.classList.toggle('at-end', idx === maxIndex);
-  block.dataset.currentSlide = idx;
+  container.scrollTo({
+    left: slides[idx].offsetLeft,
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  });
+  updateCarouselState(block, slides, idx);
 }
 
 function bindCarouselEvents(block) {
@@ -328,9 +341,7 @@ function bindCarouselEvents(block) {
             closestIndex = i;
           }
         });
-        block.classList.toggle('at-start', closestIndex === 0);
-        block.classList.toggle('at-end', closestIndex === slides.length - 1);
-        block.dataset.currentSlide = closestIndex;
+        updateCarouselState(block, slides, closestIndex);
       }, 100);
     });
   }
@@ -374,8 +385,9 @@ export default async function decorate(block) {
     const slide = document.createElement('div');
     slide.className = 'events-carousel-slide';
     slide.dataset.slideIndex = slideIdx;
-    const slideContent = document.createElement('div');
+    const slideContent = document.createElement('ul');
     slideContent.className = 'events-carousel-slide-content';
+    slideContent.setAttribute('role', 'list');
     slideCards.forEach((card) => slideContent.appendChild(card));
     slide.appendChild(slideContent);
     carouselContainer.appendChild(slide);
@@ -423,6 +435,10 @@ export default async function decorate(block) {
   }
 
   if (slides.length > 1) {
+    const status = document.createElement('p');
+    status.className = 'events-carousel-status visually-hidden';
+    status.setAttribute('role', 'status');
+    carouselWrapper.append(status);
     bindCarouselEvents(block);
     updateCarousel(block, 0);
   }

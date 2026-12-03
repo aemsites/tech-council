@@ -551,6 +551,7 @@ let recordingsBlockCount = 0;
 function createSidebar(block, data) {
   const sidebar = document.createElement('aside');
   sidebar.className = 'recordings-sidebar';
+  sidebar.setAttribute('aria-label', 'Recording filters');
 
   const searchId = `recordings-search-${recordingsBlockCount += 1}`;
   const searchWrap = document.createElement('div');

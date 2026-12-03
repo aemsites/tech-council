@@ -142,6 +142,7 @@ function decorateBrand(nav) {
   const brandLink = navBrand.querySelector('a:any-link');
   if (!brandLink) return;
 
+  brandLink.href = '/';
   brandLink.classList.remove('button', 'primary', 'secondary');
   const buttonContainer = brandLink.closest('.button-container');
   if (buttonContainer) buttonContainer.classList.remove('button-container');
@@ -378,7 +379,9 @@ async function decorateAccount(nav) {
 
   const { user } = account;
   const displayName = user.name || (user.email || '').split('@')[0];
-  const { tool, button, panel } = createTool('nav-account', `Account: ${displayName}`);
+  const accountLabel = user.picture || user.avatar
+    ? `Account: ${displayName}` : `${initials(user)} account: ${displayName}`;
+  const { tool, button, panel } = createTool('nav-account', accountLabel);
   button.append(createAvatar(user, 's'));
   button.title = displayName;
 

@@ -130,20 +130,15 @@ function parseDetailsColumn(col) {
     .filter(Boolean);
   result.description = descParts.join(' ');
 
-  const links = [...col.querySelectorAll('a[href]')];
-  if (links.length >= 2) {
-    const wikiHref = links[0].getAttribute('href');
-    result.wikiUrl = wikiHref && isSafeUrl(wikiHref) ? normalizeLink(wikiHref) : null;
-    result.wikiText = (links[0].textContent || '').trim() || null;
-
-    const slackHref = links[1].getAttribute('href');
-    result.slackUrl = slackHref && isSafeUrl(slackHref) ? normalizeLink(slackHref) : null;
-    result.slackText = (links[1].textContent || '').trim() || null;
-  } else if (links.length === 1) {
-    const slackHref = links[0].getAttribute('href');
-    result.slackUrl = slackHref && isSafeUrl(slackHref) ? normalizeLink(slackHref) : null;
-    result.slackText = (links[0].textContent || '').trim() || null;
-  }
+  col.querySelectorAll('a[href]').forEach((link) => {
+    const href = normalizeLink(link.getAttribute('href'));
+    if (!href) return;
+    const { hostname } = new URL(href, window.location.origin);
+    const type = hostname === 'slack.com' || hostname.endsWith('.slack.com') ? 'slack' : 'wiki';
+    if (result[`${type}Url`]) return;
+    result[`${type}Url`] = href;
+    result[`${type}Text`] = link.textContent.trim() || null;
+  });
 
   return result;
 }
@@ -163,7 +158,7 @@ function formatSlackChannelText(text) {
 /**
  * Decorates the Communities Card List block.
  * Same authoring as communities block: 2 columns, Photo+Name | Leads list + Slack + Events links.
- * Renders as 3x3 card grid.
+ * Renders a compact directory with a separate contribution action.
  * @param {HTMLElement} block
  */
 export default async function decorate(block) {
@@ -185,8 +180,9 @@ export default async function decorate(block) {
       }
     }
 
-    const grid = document.createElement('div');
+    const grid = document.createElement('ul');
     grid.className = 'communities-card-list-grid';
+    grid.setAttribute('role', 'list');
     const fragment = document.createDocumentFragment();
 
     for (let i = contentStartIndex; i < rows.length; i += 1) {
@@ -198,24 +194,27 @@ export default async function decorate(block) {
       const col1 = cols[0];
       const col2 = cols[1];
 
-      const card = document.createElement('article');
+      const card = document.createElement('li');
       card.className = 'communities-card-list-card';
+      const header = document.createElement('div');
+      header.className = 'communities-card-list-header';
 
       const photoDiv = document.createElement('div');
       photoDiv.className = 'communities-card-list-photo';
       const img = col1?.querySelector('img') || col1?.querySelector('picture img');
-      const picture = col1?.querySelector('picture');
-      if (picture) {
-        photoDiv.appendChild(createOptimizedPicture(img?.src || '', img?.alt || '', false, [{ width: '400' }]));
-      } else if (img) {
-        photoDiv.appendChild(createOptimizedPicture(img.src, img.alt || '', false, [{ width: '400' }]));
+      if (img) {
+        const picture = createOptimizedPicture(img.src, img.alt || '', false, [{ width: '160' }]);
+        const optimized = picture.querySelector('img');
+        optimized.width = 64;
+        optimized.height = 64;
+        photoDiv.appendChild(picture);
       } else {
         const placeholder = document.createElement('div');
         placeholder.className = 'communities-card-list-photo-placeholder';
         placeholder.setAttribute('aria-hidden', 'true');
         photoDiv.appendChild(placeholder);
       }
-      card.appendChild(photoDiv);
+      header.appendChild(photoDiv);
 
       const body = document.createElement('div');
       body.className = 'communities-card-list-body';
@@ -233,25 +232,47 @@ export default async function decorate(block) {
 
       const nameEl = document.createElement('h3');
       nameEl.className = 'communities-card-list-name';
-      nameEl.textContent = nameText || 'Community';
-      body.appendChild(nameEl);
+      const nameUrl = normalizeLink(col1.querySelector('a[href]')?.getAttribute('href'));
+      if (nameUrl) {
+        const link = document.createElement('a');
+        link.href = nameUrl;
+        link.textContent = nameText || 'Community';
+        if (isExternalUrl(nameUrl)) {
+          link.target = '_blank';
+          link.rel = 'noopener';
+        }
+        nameEl.append(link);
+      } else nameEl.textContent = nameText || 'Community';
+      header.append(nameEl);
+      card.append(header);
 
       if (leads.length > 0) {
+        const label = document.createElement('p');
+        label.className = 'communities-card-list-leads-label';
+        label.textContent = 'Community leads';
         const leadsList = document.createElement('ul');
         leadsList.className = 'communities-card-list-leads';
+        leadsList.setAttribute('aria-label', 'Community leads');
         leads.forEach((lead) => {
           const li = document.createElement('li');
           li.textContent = lead;
           leadsList.appendChild(li);
         });
-        body.appendChild(leadsList);
+        const group = document.createElement('div');
+        group.append(label, leadsList);
+        body.append(group);
       }
 
       if (description) {
         const descEl = document.createElement('p');
         descEl.className = 'communities-card-list-description';
         descEl.textContent = description;
-        body.appendChild(descEl);
+        const disclosure = document.createElement('details');
+        disclosure.className = 'communities-card-list-about';
+        const summary = document.createElement('summary');
+        summary.textContent = 'About this community';
+        disclosure.append(summary, descEl);
+        body.append(disclosure);
       }
 
       if (slackUrl || wikiUrl) {
@@ -298,20 +319,23 @@ export default async function decorate(block) {
     }
 
     const addCard = document.createElement('article');
-    addCard.className = 'communities-card-list-card communities-card-list-add';
+    addCard.className = 'communities-card-list-add';
     const addBody = document.createElement('div');
     addBody.className = 'communities-card-list-add-body';
     const addText = document.createElement('p');
     addText.className = 'communities-card-list-add-text';
     addText.textContent = placeholders.doYouWantToStartCommunity || 'Do you want to start a community?';
     const addBtn = document.createElement('a');
-    addBtn.href = '/communities/new-community';
+    addBtn.href = addCommunityLink || '/communities/new-community';
+    if (isExternalUrl(addBtn.href)) {
+      addBtn.target = '_blank';
+      addBtn.rel = 'noopener';
+    }
     addBtn.className = 'communities-card-list-add-btn button primary';
     addBtn.textContent = placeholders.submitProposal || 'Submit Proposal';
     addBody.appendChild(addText);
     addBody.appendChild(addBtn);
     addCard.appendChild(addBody);
-    fragment.appendChild(addCard);
 
     grid.appendChild(fragment);
     decorateIcons(grid);
@@ -319,7 +343,7 @@ export default async function decorate(block) {
 
     const wrapper = document.createElement('div');
     wrapper.className = 'communities-card-list-wrapper';
-    wrapper.appendChild(grid);
+    wrapper.append(grid, addCard);
     block.appendChild(wrapper);
   } catch (error) {
     // eslint-disable-next-line no-console

@@ -72,7 +72,7 @@ export default function initMotion(root) {
   if (!root || preference.matches || !window.IntersectionObserver || !root.animate) return () => {};
 
   const animations = new Map();
-  const cards = [...root.querySelectorAll('.related-talks-card')];
+  const cards = [...root.querySelectorAll('.related-talks-card, .communities-card-list-card')];
   const cardSet = new Set(cards);
   const observer = new IntersectionObserver((entries) => {
     let order = 0;

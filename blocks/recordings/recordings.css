@@ -22,6 +22,22 @@
   box-shadow: var(--tc-card-ring);
 }
 
+@media (width > 768px) {
+  .recordings-sidebar {
+    max-height: calc(100dvh - var(--nav-height) - var(--tc-space-600));
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+    scrollbar-gutter: stable;
+    scroll-padding-block: var(--tc-space-200);
+  }
+
+  .recordings-sidebar .recordings-tag-options {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
 .recordings-filter-group {
   margin-bottom: var(--tc-space-200);
   padding-bottom: var(--tc-space-200);
