@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import initMotion from '../scripts/motion.js';
+import initMotion, { dialogMotion } from '../scripts/motion.js';
 
 function events() {
   const listeners = new Map();
@@ -142,4 +142,75 @@ test('changing to reduced motion cancels animation and removes all listeners', (
   assert.equal(root.listeners.size, 0);
   assert.equal(preference.listeners.size, 0);
   assert.equal(window.listeners.size, 0);
+});
+
+function setupDialog(t, options) {
+  const { block, preference } = setup(t, options);
+  const dialog = Object.assign(block(0), events(), {
+    open: false,
+    closeCount: 0,
+    showModal() { this.open = true; },
+    close() {
+      this.open = false;
+      this.closeCount += 1;
+      this.dispatch('close');
+    },
+  });
+  return { dialog, preference, motion: dialogMotion(dialog) };
+}
+
+test('dialog exit keeps the modal open until finished and ignores repeated closes', async (t) => {
+  const { dialog, motion, preference } = setupDialog(t);
+  motion.showModal();
+  assert.equal(dialog.open, true);
+  motion.close();
+  motion.close();
+  assert.equal(dialog.calls.length, 2);
+  assert.equal(dialog.calls[0].animation.cancelled, true);
+  assert.equal(dialog.open, true);
+  // The cancelled entrance must not remove the exit's preference listener.
+  await Promise.resolve();
+  assert.equal(preference.listeners.size, 1);
+  dialog.calls[1].animation.finish();
+  await Promise.resolve();
+  assert.equal(dialog.open, false);
+  assert.equal(dialog.closeCount, 1);
+  assert.equal(preference.listeners.size, 0);
+});
+
+test('Escape follows the same animated close path and restores native close events', async (t) => {
+  const { dialog, motion } = setupDialog(t);
+  motion.showModal();
+  let prevented = false;
+  dialog.dispatch('cancel', { preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(dialog.open, true);
+  dialog.calls.at(-1).animation.finish();
+  await Promise.resolve();
+  assert.equal(dialog.closeCount, 1);
+});
+
+test('dialog reduced-motion and unsupported-animation fallbacks close immediately', (t) => {
+  const { dialog, motion, preference } = setupDialog(t, { reduced: true });
+  motion.showModal();
+  motion.close();
+  assert.equal(dialog.calls.length, 0);
+  assert.equal(dialog.open, false);
+  preference.matches = false;
+  dialog.animate = undefined;
+  motion.showModal();
+  motion.close();
+  assert.equal(dialog.closeCount, 2);
+});
+
+test('switching to reduced motion during exit completes it without stranding the modal', async (t) => {
+  const { dialog, motion, preference } = setupDialog(t);
+  motion.showModal();
+  motion.close();
+  preference.matches = true;
+  preference.dispatch('change');
+  await Promise.resolve();
+  assert.equal(dialog.open, false);
+  assert.equal(dialog.closeCount, 1);
+  assert.equal(preference.listeners.size, 0);
 });

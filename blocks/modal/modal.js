@@ -1,4 +1,5 @@
 import { loadFragment } from '../fragment/fragment.js';
+import { dialogMotion } from '../../scripts/motion.js';
 import {
   buildBlock, decorateBlock, loadBlock, loadCSS,
 } from '../../scripts/aem.js';
@@ -12,6 +13,7 @@ import {
 export async function createModal(contentNodes) {
   await loadCSS(`${window.hlx.codeBasePath}/blocks/modal/modal.css`);
   const dialog = document.createElement('dialog');
+  const motion = dialogMotion(dialog);
   const dialogContent = document.createElement('div');
   dialogContent.classList.add('modal-content');
   dialogContent.append(...contentNodes);
@@ -22,7 +24,7 @@ export async function createModal(contentNodes) {
   closeButton.setAttribute('aria-label', 'Close');
   closeButton.type = 'button';
   closeButton.innerHTML = '<span class="icon icon-close"></span>';
-  closeButton.addEventListener('click', () => dialog.close());
+  closeButton.addEventListener('click', motion.close);
   dialog.prepend(closeButton);
 
   const block = buildBlock('modal', '');
@@ -37,7 +39,7 @@ export async function createModal(contentNodes) {
     } = dialog.getBoundingClientRect();
     const { clientX, clientY } = e;
     if (clientX < left || clientX > right || clientY < top || clientY > bottom) {
-      dialog.close();
+      motion.close();
     }
   });
 
@@ -52,7 +54,7 @@ export async function createModal(contentNodes) {
   return {
     block,
     showModal: () => {
-      dialog.showModal();
+      motion.showModal();
       // reset scroll position
       setTimeout(() => { dialogContent.scrollTop = 0; }, 0);
       document.body.classList.add('modal-open');

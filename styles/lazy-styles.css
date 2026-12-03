@@ -136,3 +136,76 @@
     translate: 0 0;
   }
 }
+
+.tc-control-tooltip {
+  position: fixed;
+  inset: auto;
+  box-sizing: border-box;
+  max-width: min(320px, 100vw - 16px);
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xs);
+  background: var(--background-color);
+  color: var(--text-color);
+  font-family: var(--body-font-family);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  header nav .nav-popover:not([hidden]),
+  .tc-control-tooltip:popover-open {
+    animation: tc-result-enter 140ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* The browser still owns disclosure layout, focus, and hidden-content semantics. */
+  .talk-block-inner::details-content {
+    opacity: 0;
+    translate: 0 -4px;
+    transition:
+      opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      translate 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      content-visibility 180ms allow-discrete;
+  }
+
+  .talk-block-inner[open]::details-content {
+    opacity: 1;
+    translate: 0 0;
+  }
+
+  @starting-style {
+    .talk-block-inner[open]::details-content {
+      opacity: 0;
+      translate: 0 -4px;
+    }
+  }
+
+  .content-ai-search-ai-section[aria-busy='true'] {
+    position: relative;
+  }
+
+  .content-ai-search-ai-section[aria-busy='true']::after {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 20%;
+    height: 2px;
+    background: var(--link-color);
+    pointer-events: none;
+    animation: tc-search-border 2400ms ease-in-out infinite;
+    content: '';
+  }
+}
+
+@keyframes tc-search-border {
+  0%, 100% {
+    transform: translateX(0);
+    opacity: 0.45;
+  }
+
+  50% {
+    transform: translateX(400%);
+    opacity: 1;
+  }
+}

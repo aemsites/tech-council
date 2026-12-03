@@ -17,6 +17,7 @@ export default async function testRecordings() {
     embedurl: 'https://adobe.sharepoint.com/sites/test/_layouts/15/embed.aspx?UniqueId=test',
     recordinglink: 'https://adobe.sharepoint.com/sites/test/recording.mp4',
     presentationlink: 'https://adobe.sharepoint.com/sites/test/slides.pptx',
+    summary: '/drafts/browser-test-summary',
   };
   const assert = (condition, message) => {
     if (!condition) throw new Error(message);
@@ -27,6 +28,9 @@ export default async function testRecordings() {
       return Response.json({ data: [row] });
     }
     if (url.pathname === '/api/likes') return new Response(null, { status: 404 });
+    if (url.pathname === '/drafts/browser-test-summary.plain.html') {
+      return new Response('<div><h2>First section</h2><p>Summary content.</p><h2>Second section</h2><p>More content.</p></div>');
+    }
     return originalFetch(input, options);
   };
   try {
@@ -61,13 +65,27 @@ export default async function testRecordings() {
       video && !video.embedUrl && !video.potentialAction,
       'Metadata does not advertise an unavailable embedded player',
     );
-    return ['Embedded player and recovery controls are not rendered; external resources and seek links still work'];
+    const toggle = block.querySelector('.recordings-summary-toggle');
+    const summary = block.querySelector('.recordings-summary-content');
+    const dialog = block.querySelector('.recordings-summary-dialog');
+    const slot = block.querySelector('.recordings-summary-slot');
+    assert(toggle && summary && dialog, 'Summary reader is available');
+    toggle.click();
+    assert(dialog.matches(':modal'), 'Summary uses a native full-screen modal');
+    assert(dialog.contains(summary), 'Summary content moves into the dialog');
+    toggle.click();
+    await new Promise((resolve) => { setTimeout(resolve, 220); });
+    assert(!dialog.open && slot.contains(summary), 'Summary returns to its slot after exit');
+    assert(toggle.getAttribute('aria-label') === 'Read full screen', 'Toggle label is restored');
+    assert(document.activeElement === toggle, 'Summary exit restores focus to its moved invoker');
+    return ['Recording resources and seek links; summary modal transitions and focus restoration'];
   } finally {
     window.fetch = originalFetch;
     window.history.replaceState(null, '', originalURL);
     document.title = originalTitle;
     document.head.querySelectorAll(metadataSelector).forEach((node) => node.remove());
     document.head.append(...originalMetadata);
+    block.querySelector('dialog[open]')?.close();
     block.remove();
   }
 }

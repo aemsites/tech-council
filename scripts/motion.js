@@ -1,3 +1,66 @@
+/** Keep native dialog focus/Escape behavior, delaying teardown until exit finishes. */
+export function dialogMotion(dialog) {
+  const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let animation;
+  let closing = false;
+  const finishImmediately = () => animation?.finish();
+  const cancel = () => {
+    animation?.cancel();
+    animation = null;
+    preference.removeEventListener('change', finishImmediately);
+  };
+  const play = (frames, duration, done = () => {}) => {
+    cancel();
+    if (preference.matches || !dialog.animate) {
+      done();
+      return;
+    }
+    const current = dialog.animate(frames, {
+      duration,
+      easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+    });
+    animation = current;
+    const finish = () => {
+      if (animation !== current) return;
+      preference.removeEventListener('change', finishImmediately);
+      animation = null;
+      done();
+    };
+    current.finished.then(finish, finish);
+    preference.addEventListener('change', finishImmediately);
+  };
+  const close = () => {
+    if (!dialog.open || closing) return;
+    closing = true;
+    play([
+      { opacity: 1, scale: '1' },
+      { opacity: 0, scale: '0.985' },
+    ], 140, () => {
+      closing = false;
+      dialog.close();
+    });
+  };
+  dialog.addEventListener('cancel', (event) => {
+    event.preventDefault();
+    close();
+  });
+  dialog.addEventListener('close', () => {
+    closing = false;
+    cancel();
+  });
+  return {
+    close,
+    showModal: () => {
+      if (dialog.open) return;
+      dialog.showModal();
+      play([
+        { opacity: 0, scale: '0.985' },
+        { opacity: 1, scale: '1' },
+      ], 180);
+    },
+  };
+}
+
 /**
  * Reveal below-fold blocks once, without hiding content before enhancement.
  * The existing EDS layout and above-fold/LCP content stay untouched.

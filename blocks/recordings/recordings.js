@@ -2,6 +2,7 @@ import normalizeSheetRow from '../../utils/sheet.js';
 import parseRecordingTime, { getRecordingTime } from '../../utils/recording-time.js';
 import { getRecordingCategory, getRecordingTags } from '../../utils/recording-fields.js';
 import updatePageMetadata, { canonicalPageUrl, metadataDate, metadataList } from '../../utils/metadata.js';
+import { dialogMotion } from '../../scripts/motion.js';
 
 // Keep the player available to re-enable once SharePoint embedding is reliable.
 const EMBEDDED_PLAYER_ENABLED = false;
@@ -781,6 +782,7 @@ function createSummaryReader(content, heading) {
   const dialog = document.createElement('dialog');
   dialog.className = 'recordings-summary-dialog';
   dialog.setAttribute('aria-label', 'Full-screen talk summary');
+  const motion = dialogMotion(dialog);
   let scrollPosition = 0;
   const stage = document.createElement('div');
   stage.className = 'recordings-summary-stage';
@@ -877,14 +879,14 @@ function createSummaryReader(content, heading) {
   toggle.addEventListener('click', () => {
     if (dialog.open) {
       updateProgress();
-      dialog.close();
+      motion.close();
       return;
     }
     const { scrollTop } = content;
     slot.style.height = `${slot.offsetHeight}px`;
     dialog.append(reader);
     updateToggle(true);
-    dialog.showModal();
+    motion.showModal();
     content.scrollTop = scrollTop;
     updateProgress();
   });
