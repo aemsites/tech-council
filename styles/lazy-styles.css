@@ -49,3 +49,90 @@
     transition: none;
   }
 }
+
+/* Interaction patterns inspired by 21st.dev's clickable cards and buttons.
+ * Native CSS only; original colors, surfaces, dimensions and layout are unchanged.
+ * Individual translate composes with existing component transforms/animations. */
+@media (prefers-reduced-motion: no-preference) {
+  a.button,
+  button:not(:disabled) {
+    transition:
+      translate 160ms cubic-bezier(0.16, 1, 0.3, 1),
+      background-color 130ms ease,
+      border-color 130ms ease,
+      color 130ms ease;
+  }
+
+  a.button:active,
+  button:not(:disabled):active {
+    translate: 0 1px;
+  }
+
+  .events-card,
+  .communities-card-list-card,
+  .recordings-list > li,
+  .cards > ul > li,
+  .icon-cards .icon-cards-card,
+  .com-events > ul > li,
+  .comd-recordings .comd-recordings-card,
+  .comd-resources .comd-resources-card {
+    transition:
+      translate 180ms cubic-bezier(0.16, 1, 0.3, 1),
+      box-shadow 130ms ease,
+      border-color 130ms ease;
+  }
+
+  /* Busy feedback uses the existing status text, not a new decorative surface. */
+  .content-ai-search-ai-section[aria-busy='true'] .content-ai-search-status {
+    animation: tc-search-working 1400ms ease-in-out infinite;
+  }
+
+  .content-ai-search-result {
+    animation: tc-result-enter 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  :is(
+    .events-card,
+    .communities-card-list-card:has(a[href]),
+    .recordings-list > li,
+    .cards > ul > li:has(a[href]),
+    .icon-cards .icon-cards-card:has(a[href]),
+    .com-events > ul > li:has(a[href]),
+    .comd-recordings .comd-recordings-card:has(a[href]),
+    .comd-resources .comd-resources-card:has(a[href])
+  ):hover {
+    translate: 0 -3px;
+  }
+
+  :is(
+    .events-card,
+    .communities-card-list-card:has(a[href]),
+    .recordings-list > li,
+    .cards > ul > li:has(a[href]),
+    .icon-cards .icon-cards-card:has(a[href]),
+    .com-events > ul > li:has(a[href]),
+    .comd-recordings .comd-recordings-card:has(a[href]),
+    .comd-resources .comd-resources-card:has(a[href])
+  ):active {
+    translate: 0 -1px;
+  }
+}
+
+@keyframes tc-search-working {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.65; }
+}
+
+@keyframes tc-result-enter {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
