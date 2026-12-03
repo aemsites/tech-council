@@ -13,6 +13,8 @@ import {
   sampleRUM,
 } from './aem.js';
 import updatePageMetadata from '../utils/metadata.js';
+import initMotion from './motion.js';
+import initTooltips from './tooltips.js';
 
 /**
  * Highlights occurrences of the `highlight` query parameter in the given root element.
@@ -243,6 +245,8 @@ async function loadLazy(doc) {
   if (hash && element) element.scrollIntoView();
 
   loadCSS(`${window.hlx.codeBasePath}/styles/lazy-styles.css`);
+  initMotion(main);
+  initTooltips();
   loadFonts();
 
   // Back-to-top button

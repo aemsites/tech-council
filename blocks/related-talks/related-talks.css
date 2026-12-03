@@ -1,0 +1,227 @@
+.related-talks {
+  margin-top: var(--space-xxl);
+}
+
+.related-talks[hidden] {
+  display: none;
+}
+
+.related-talks h2 {
+  margin: 0 0 var(--tc-space-300);
+  font-size: var(--tc-font-size-400);
+  line-height: var(--tc-line-height-heading);
+}
+
+.related-talks-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tc-space-300);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.related-talks-card {
+  min-width: 0;
+  max-width: 440px;
+  margin: 0;
+}
+
+.related-talks .related-talks-link {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--tc-radius-card);
+  background: var(--tc-color-surface);
+  box-shadow: var(--tc-card-ring);
+  color: var(--tc-color-text);
+  text-decoration: none;
+}
+
+.related-talks .related-talks-link:hover {
+  box-shadow: 0 0 0 2px var(--tc-color-accent);
+}
+
+.related-talks .related-talks-link:has(.related-talks-title-link:focus-visible) {
+  outline: 2px solid var(--tc-color-focus);
+  outline-offset: 4px;
+}
+
+.related-talks .related-talks-title-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.related-talks-title-link::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.related-talks .related-talks-title-link:focus-visible {
+  outline: none;
+}
+
+.related-talks .recordings-speaker-link {
+  position: relative;
+  z-index: 1;
+}
+
+.related-talks-thumbnail {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--surface-muted);
+}
+
+.related-talks-poster {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-sizing: border-box;
+  padding: var(--tc-space-200);
+}
+
+.related-talks-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--tc-space-100);
+  color: var(--tc-color-text);
+  font-size: var(--tc-font-size-75);
+  font-weight: var(--tc-font-weight-bold);
+}
+
+.related-talks-brand img {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.related-talks-poster-topic {
+  padding-right: 44px;
+  overflow: hidden;
+  color: var(--tc-color-text-heading);
+  font-size: clamp(18px, 2vw, 24px);
+  font-weight: var(--tc-font-weight-bold);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.related-talks-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.related-talks-play {
+  position: absolute;
+  right: var(--tc-space-200);
+  bottom: var(--tc-space-200);
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--tc-color-surface);
+  color: var(--tc-color-accent);
+}
+
+.related-talks-play::before {
+  width: 0;
+  height: 0;
+  margin-left: 3px;
+  border-block: 7px solid transparent;
+  border-left: 11px solid currentcolor;
+  content: '';
+}
+
+.related-talks-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: start;
+  gap: var(--tc-space-100);
+  padding: var(--tc-space-200);
+  overflow-wrap: anywhere;
+}
+
+.related-talks-content .related-talks-reason {
+  margin: 0;
+  color: var(--tc-color-accent);
+  font-size: var(--tc-font-size-75);
+  font-weight: var(--tc-font-weight-bold);
+}
+
+.related-talks-content h3 {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--tc-color-text-heading);
+  font-size: 18px;
+  font-weight: var(--tc-font-weight-bold);
+  line-height: 1.4;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.related-talks-content .related-talks-speaker {
+  margin: 0;
+  color: var(--tc-color-text-subdued);
+  font-size: var(--tc-font-size-100);
+  line-height: 1.5;
+}
+
+.related-talks-content time {
+  margin-top: auto;
+  padding-top: var(--tc-space-100);
+  color: var(--tc-color-text-subdued);
+  font-size: var(--tc-font-size-75);
+}
+
+@media (width >= 600px) {
+  .related-talks-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (width >= 1100px) {
+  .related-talks-list {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .related-talks-link {
+    transition: translate 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .related-talks-image,
+  .related-talks-play {
+    transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .related-talks-link:active {
+    translate: 0 -1px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .related-talks-link:hover {
+    translate: 0 -5px;
+  }
+
+  .related-talks-link:hover .related-talks-image {
+    transform: scale(1.045);
+  }
+
+  .related-talks-link:hover .related-talks-play {
+    transform: scale(1.08);
+  }
+}

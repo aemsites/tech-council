@@ -17,21 +17,43 @@ export default async function testRecordings() {
     embedurl: 'https://adobe.sharepoint.com/sites/test/_layouts/15/embed.aspx?UniqueId=test',
     recordinglink: 'https://adobe.sharepoint.com/sites/test/recording.mp4',
     presentationlink: 'https://adobe.sharepoint.com/sites/test/slides.pptx',
+    summary: '/drafts/browser-test-summary',
+    tags: 'AI, MCP',
+    category: 'Tech Talks',
   };
+  let sheetRequests = 0;
+  const related = [
+    {
+      title: 'Tool discovery', tags: 'MCP, AI', thumbnailurl: '/icons/tc-logo.png', date: '46056',
+    },
+    {
+      title: 'Agent architecture',
+      tags: 'AI',
+      thumbnailurl: 'data:text/html,blocked',
+      speaker: 'Test speaker, Co-presenter (Research, Lab)',
+    },
+    { title: 'Workflow automation', category: 'Tech Talks' },
+    { title: 'Unrelated subject', category: 'Other' },
+    { title: row.title.toUpperCase(), tags: 'MCP' },
+  ];
   const assert = (condition, message) => {
     if (!condition) throw new Error(message);
   };
   window.fetch = async (input, options) => {
     const url = new URL(input, window.location.origin);
     if (url.pathname === '/forms/recording-form/recordings.json') {
-      return Response.json({ data: [row] });
+      sheetRequests += 1;
+      return Response.json({ data: [row, ...related] });
     }
     if (url.pathname === '/api/likes') return new Response(null, { status: 404 });
+    if (url.pathname === '/drafts/browser-test-summary.plain.html') {
+      return new Response('<div><h2>First section</h2><p>Summary content.</p><h2>Second section</h2><p>More content.</p></div>');
+    }
     return originalFetch(input, options);
   };
   try {
     const url = new URL(originalURL);
-    url.search = new URLSearchParams({ talk: row.title, t: '30' });
+    url.search = new URLSearchParams({ talk: row.title, t: '30', q: 'MCP' });
     window.history.replaceState(null, '', url);
     await decorate(block);
     assert(
@@ -55,19 +77,106 @@ export default async function testRecordings() {
       block.querySelector('.recordings-detail-metadata')?.textContent.includes(row.speaker),
       'Talk metadata stays visible',
     );
+    const speakerLink = block.querySelector('.recordings-detail-metadata .recordings-speaker-link');
+    assert(
+      new URL(speakerLink.href).searchParams.get('speaker') === row.speaker,
+      'Detail speaker names open their dedicated recording filter',
+    );
     const schema = JSON.parse(document.head.querySelector('script[data-tech-council-metadata]').textContent);
     const video = schema['@graph'].find((entity) => entity.mainEntity)?.mainEntity;
     assert(
       video && !video.embedUrl && !video.potentialAction,
       'Metadata does not advertise an unavailable embedded player',
     );
-    return ['Embedded player and recovery controls are not rendered; external resources and seek links still work'];
+    const toggle = block.querySelector('.recordings-summary-toggle');
+    const summary = block.querySelector('.recordings-summary-content');
+    const dialog = block.querySelector('.recordings-summary-dialog');
+    const slot = block.querySelector('.recordings-summary-slot');
+    assert(toggle && summary && dialog, 'Summary reader is available');
+    toggle.click();
+    assert(dialog.matches(':modal'), 'Summary uses a native full-screen modal');
+    assert(dialog.contains(summary), 'Summary content moves into the dialog');
+    toggle.click();
+    await new Promise((resolve) => { setTimeout(resolve, 220); });
+    assert(!dialog.open && slot.contains(summary), 'Summary returns to its slot after exit');
+    assert(toggle.getAttribute('aria-label') === 'Read full screen', 'Toggle label is restored');
+    assert(document.activeElement === toggle, 'Summary exit restores focus to its moved invoker');
+    const recommendations = block.querySelector('.related-talks');
+    const cards = [...recommendations.querySelectorAll('.related-talks-card')];
+    assert(recommendations.dataset.blockStatus === 'loaded', 'Recommendations use the EDS block loader');
+    assert(cards.length === 3, 'Only genuinely related talks are shown');
+    assert(cards[0].querySelector('h3').textContent === 'Tool discovery', 'Shared tags rank first');
+    const target = new URL(cards[0].querySelector('a').href);
+    assert(
+      target.pathname === '/recordings' && target.searchParams.get('talk') === 'Tool discovery',
+      'Related cards navigate to the correct recording detail',
+    );
+    assert(!target.searchParams.has('t'), 'Related recordings do not inherit the previous seek time');
+    assert(target.searchParams.get('q') === 'MCP', 'Related navigation retains the listing filters');
+    assert(sheetRequests === 1, 'The related block reuses the already-loaded sheet');
+    const thumbnail = cards[0].querySelector('.related-talks-image');
+    assert(thumbnail?.getAttribute('src').endsWith('/icons/tc-logo.png'), 'Authored thumbnails are used');
+    assert(thumbnail.loading === 'lazy', 'Recommendation thumbnails load lazily');
+    thumbnail.loading = 'eager';
+    await thumbnail.decode();
+    assert(thumbnail.naturalWidth > 0, 'An authored image renders successfully');
+    assert(!cards[1].querySelector('.related-talks-image'), 'Unsafe thumbnail URLs are rejected');
+    const relatedSpeakers = cards[1].querySelectorAll('.recordings-speaker-link');
+    assert(relatedSpeakers.length === 2, 'Each co-presenter gets a separate link on related talks');
+    assert(
+      new URL(relatedSpeakers[1].href).searchParams.get('speaker') === 'Co-presenter',
+      'Affiliation punctuation is not treated as another speaker',
+    );
+    assert(!recommendations.querySelector('a a, a button'), 'Related cards never nest interactive links');
+    thumbnail.dispatchEvent(new Event('error'));
+    assert(
+      !thumbnail.isConnected && cards[0].querySelector('.related-talks-poster'),
+      'Unavailable thumbnails fall back to a branded poster without broken images',
+    );
+    const { default: decorateRelated } = await import('../blocks/related-talks/related-talks.js');
+    const empty = document.createElement('div');
+    empty.relatedTalks = { recordings: [row], current: row };
+    await decorateRelated(empty);
+    assert(empty.hidden && !empty.children.length, 'A lone recording leaves no empty recommendation UI');
+    const fallback = document.createElement('div');
+    fallback.relatedTalks = { recordings: related, current: { title: row.title } };
+    await decorateRelated(fallback);
+    assert(fallback.querySelector('h2').textContent === 'More recordings', 'Recent-only fallback is labelled honestly');
+    const authored = document.createElement('div');
+    const source = document.createElement('a');
+    source.href = '/forms/recording-form/recordings.json?sheet=recordings';
+    authored.append(source);
+    await decorateRelated(authored);
+    assert(
+      !authored.hidden && authored.querySelectorAll('.related-talks-card').length === 3,
+      'An independently authored block resolves its sheet and current recording',
+    );
+    const listingUrl = new URL('/recordings?speaker=test+speaker', window.location.origin);
+    window.history.replaceState(null, '', listingUrl);
+    await decorate(block);
+    assert(block.querySelectorAll('.recordings-list > li').length === 2, 'Speaker filtering is exact and case-insensitive, including co-presented talks');
+    assert(!block.querySelector('.recordings-list a a'), 'Listing cards keep independent speaker and talk links');
+    const talkTarget = new URL(block.querySelector('.recordings-talk-link').href);
+    assert(talkTarget.searchParams.get('speaker') === 'test speaker', 'Talk navigation preserves the speaker filter');
+    const chip = block.querySelector('.recordings-speaker-filter');
+    assert(!chip.hidden && chip.textContent.includes('test speaker'), 'The active speaker filter is visible');
+    chip.click();
+    assert(block.querySelectorAll('.recordings-list > li').length === related.length + 1, 'Clearing the speaker filter restores all recordings');
+    assert(!new URL(window.location.href).searchParams.has('speaker'), 'Clearing removes the filter from the URL');
+    window.history.replaceState(null, '', new URL('/recordings?speaker=Research', window.location.origin));
+    await decorate(block);
+    assert(block.querySelector('.recordings-list').classList.contains('is-empty'), 'An affiliation or partial name does not match an unrelated person');
+    block.querySelector('.recordings-clear-filters:not(.recordings-speaker-filter)').click();
+    assert(block.querySelectorAll('.recordings-list > li').length === related.length + 1, 'Clear filters also resets a speaker-only empty state');
+    block.recordingsLayoutCleanup?.();
+    return ['Recording resources, summary modal transitions, related talks, and individual speaker filters'];
   } finally {
     window.fetch = originalFetch;
     window.history.replaceState(null, '', originalURL);
     document.title = originalTitle;
     document.head.querySelectorAll(metadataSelector).forEach((node) => node.remove());
     document.head.append(...originalMetadata);
+    block.querySelector('dialog[open]')?.close();
     block.remove();
   }
 }

@@ -1,7 +1,12 @@
 import normalizeSheetRow from '../../utils/sheet.js';
 import parseRecordingTime, { getRecordingTime } from '../../utils/recording-time.js';
-import { getRecordingCategory, getRecordingTags } from '../../utils/recording-fields.js';
+import {
+  getRecordingCategory, getRecordingTags, getRecordingSpeakers, getSpeakerName,
+} from '../../utils/recording-fields.js';
+import appendSpeakerLinks from '../../utils/recording-speakers.js';
 import updatePageMetadata, { canonicalPageUrl, metadataDate, metadataList } from '../../utils/metadata.js';
+import { dialogMotion } from '../../scripts/motion.js';
+import { buildBlock, decorateBlock, loadBlock } from '../../scripts/aem.js';
 
 // Keep the player available to re-enable once SharePoint embedding is reliable.
 const EMBEDDED_PLAYER_ENABLED = false;
@@ -313,7 +318,8 @@ const RECORDINGS_RETURN_KEY = 'recordings-return';
 
 function updateRecordingsUrl(block) {
   const url = new URL(window.location.href);
-  ['q', 'sort', 'period', 'category', 'tag'].forEach((key) => url.searchParams.delete(key));
+  ['q', 'sort', 'period', 'category', 'tag', 'speaker'].forEach((key) => url.searchParams.delete(key));
+  if (block.recordingsSpeaker) url.searchParams.set('speaker', block.recordingsSpeaker);
   if (block.recordingsSearchQuery) url.searchParams.set('q', block.recordingsSearchQuery);
   if (block.recordingsSortBy !== 'date-desc') url.searchParams.set('sort', block.recordingsSortBy);
   if (block.recordingsDateRange !== 'all') url.searchParams.set('period', block.recordingsDateRange);
@@ -350,6 +356,11 @@ function getFilteredAndSortedData(block) {
   const selectedTags = block.recordingsSelectedTags || new Set();
 
   let list = [...data];
+  if (block.recordingsSpeaker) {
+    const speaker = block.recordingsSpeaker.toLowerCase();
+    list = list.filter((row) => getRecordingSpeakers(row)
+      .some((name) => getSpeakerName(name).toLowerCase() === speaker));
+  }
 
   /* Text search includes both classification fields. */
   if (query) {
@@ -419,14 +430,22 @@ function buildRecordingsCard(row, rowIdx) {
   li.style.setProperty('--i', String(rowIdx));
 
   const title = normalizeField(row.title);
-  const card = document.createElement(title ? 'a' : 'div');
+  const card = document.createElement('div');
   card.className = 'recordings-card-link';
+  const titleEl = document.createElement('h3');
+  titleEl.className = 'recordings-title';
   if (title) {
     const url = new URL(window.location.href);
     url.pathname = '/recordings';
     url.searchParams.set('talk', title);
     url.hash = '';
-    card.href = url.href;
+    const link = document.createElement('a');
+    link.className = 'recordings-talk-link';
+    link.href = url.href;
+    link.textContent = title;
+    titleEl.append(link);
+  } else {
+    titleEl.classList.add('is-empty');
   }
   card.append(createRecordingsCardIcon());
 
@@ -437,15 +456,14 @@ function buildRecordingsCard(row, rowIdx) {
   const dateStr = formatSheetDate(row.date);
   const category = getRecordingCategory(row);
 
-  const titleEl = document.createElement('h3');
-  titleEl.className = 'recordings-title';
-  titleEl.textContent = title;
-  if (!title) titleEl.classList.add('is-empty');
   body.append(titleEl);
 
   const speakerEl = document.createElement('p');
   speakerEl.className = 'recordings-speaker';
-  speakerEl.textContent = speaker ? `By ${speaker}` : '';
+  if (speaker) {
+    speakerEl.append(document.createTextNode('By '));
+    appendSpeakerLinks(speakerEl, row);
+  }
   if (!speaker) speakerEl.classList.add('is-empty');
   body.append(speakerEl);
 
@@ -509,6 +527,11 @@ function updateRecordingsList(block) {
   if (filterToggle) filterToggle.textContent = activeFilters ? `Filters (${activeFilters})` : 'Filters';
   const status = block.querySelector('.recordings-status');
   if (status) status.textContent = `${rows.length} of ${block.recordingsData.length} recordings`;
+  const speakerFilter = block.querySelector('.recordings-speaker-filter');
+  if (speakerFilter) {
+    speakerFilter.hidden = !block.recordingsSpeaker;
+    speakerFilter.textContent = `Speaker: ${block.recordingsSpeaker} (clear)`;
+  }
   listContainer.innerHTML = '';
 
   if (rows.length === 0) {
@@ -544,6 +567,14 @@ function createSidebar(block, data) {
   search.setAttribute('aria-label', 'Search recordings');
   search.value = block.recordingsSearchQuery;
   searchWrap.append(searchLabel, search);
+  const speakerFilter = document.createElement('button');
+  speakerFilter.type = 'button';
+  speakerFilter.className = 'recordings-speaker-filter recordings-clear-filters';
+  speakerFilter.addEventListener('click', () => {
+    block.recordingsSpeaker = '';
+    updateRecordingsList(block);
+    search.focus();
+  });
 
   const sortWrap = document.createElement('div');
   sortWrap.className = 'recordings-filter-group';
@@ -634,6 +665,7 @@ function createSidebar(block, data) {
   clear.textContent = 'Clear filters';
   clear.addEventListener('click', () => {
     block.recordingsSearchQuery = '';
+    block.recordingsSpeaker = '';
     block.recordingsSortBy = 'date-desc';
     block.recordingsDateRange = 'all';
     block.recordingsSelectedCategories = new Set();
@@ -657,7 +689,7 @@ function createSidebar(block, data) {
   mobile.addEventListener('change', updateLayout);
   block.recordingsLayoutCleanup?.();
   block.recordingsLayoutCleanup = () => mobile.removeEventListener('change', updateLayout);
-  sidebar.append(searchWrap, advanced);
+  sidebar.append(searchWrap, speakerFilter, advanced);
 
   /* Wire events */
   const applySearch = debounce(() => {
@@ -690,6 +722,7 @@ function renderFromSheet(block, data) {
   const params = new URLSearchParams(window.location.search);
   block.recordingsData = data;
   block.recordingsSearchQuery = params.get('q')?.trim() || '';
+  block.recordingsSpeaker = getSpeakerName(params.get('speaker'));
   const sort = params.get('sort');
   block.recordingsSortBy = ['date-desc', 'date-asc', 'title-asc', 'title-desc'].includes(sort)
     ? sort : 'date-desc';
@@ -734,7 +767,7 @@ function renderFromSheet(block, data) {
 
   updateRecordingsList(block);
   listContainer.addEventListener('click', (event) => {
-    if (!event.target.closest('a.recordings-card-link') || event.button !== 0
+    if (!event.target.closest('a.recordings-talk-link') || event.button !== 0
       || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     try {
       window.sessionStorage.setItem(RECORDINGS_RETURN_KEY, JSON.stringify({
@@ -781,6 +814,7 @@ function createSummaryReader(content, heading) {
   const dialog = document.createElement('dialog');
   dialog.className = 'recordings-summary-dialog';
   dialog.setAttribute('aria-label', 'Full-screen talk summary');
+  const motion = dialogMotion(dialog);
   let scrollPosition = 0;
   const stage = document.createElement('div');
   stage.className = 'recordings-summary-stage';
@@ -877,14 +911,14 @@ function createSummaryReader(content, heading) {
   toggle.addEventListener('click', () => {
     if (dialog.open) {
       updateProgress();
-      dialog.close();
+      motion.close();
       return;
     }
     const { scrollTop } = content;
     slot.style.height = `${slot.offsetHeight}px`;
     dialog.append(reader);
     updateToggle(true);
-    dialog.showModal();
+    motion.showModal();
     content.scrollTop = scrollTop;
     updateProgress();
   });
@@ -1327,7 +1361,8 @@ async function renderTalkDetail(block, data, talk) {
     const term = document.createElement('dt');
     term.textContent = label;
     const description = document.createElement('dd');
-    description.textContent = value;
+    if (label === 'Speaker') appendSpeakerLinks(description, row);
+    else description.textContent = value;
     item.append(term, description);
     metadata.append(item);
   });
@@ -1458,9 +1493,16 @@ async function renderTalkDetail(block, data, talk) {
     if (url.hash.startsWith('#t=')) url.hash = '';
     window.history.replaceState(null, '', url);
   });
+  const relatedWrapper = document.createElement('div');
+  const related = buildBlock('related-talks', '');
+  related.relatedTalks = { recordings: data, current: row };
+  relatedWrapper.append(related);
+  article.append(relatedWrapper);
+  decorateBlock(related);
   await Promise.all([
     renderTalkContent(surface, row.summary),
     renderTalkContent(surface, row.transcript, 'transcript'),
+    loadBlock(related),
   ]);
 }
 
