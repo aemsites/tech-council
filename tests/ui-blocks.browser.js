@@ -6,7 +6,7 @@ import { decorateMain } from '../scripts/scripts.js';
 import { loadCSS } from '../scripts/aem.js';
 import initMotion from '../scripts/motion.js';
 
-// Run in a disposable /recordings preview tab, with normal and reduced motion:
+// Run in disposable / and /recordings preview tabs, with normal and reduced motion:
 // await (await import('/tests/ui-blocks.browser.js')).default()
 export default async function testUIBlocks() {
   const assert = (condition, message) => {
@@ -63,6 +63,23 @@ export default async function testUIBlocks() {
     const account = document.querySelector('.nav-account .nav-tool-button');
     if (account?.textContent.trim()) {
       assert(account.getAttribute('aria-label').includes(account.textContent.trim()), 'Account name includes its visible initials');
+    }
+    if (window.location.pathname === '/') {
+      let gap = 24;
+      if (window.innerWidth >= 600) gap = 32;
+      if (window.innerWidth >= 900) gap = 40;
+      const panels = [...document.querySelectorAll('main > .hero-quote-container ~ .section > div')]
+        .filter((panel) => panel.getBoundingClientRect().height > 0);
+      panels.slice(1).forEach((panel, index) => {
+        const previous = panels[index];
+        const previousBottom = previous.getBoundingClientRect().bottom;
+        const actualGap = panel.getBoundingClientRect().top - previousBottom;
+        if (panel.matches('.section-heading-wrapper')) {
+          assert(actualGap >= gap - 1, 'Homepage panels have responsive breathing room');
+        } else if (previous.matches('.section-heading-wrapper')) {
+          assert(actualGap <= 8, 'Section headings stay attached to their content');
+        }
+      });
     }
     const authored = document.createElement('main');
     authored.innerHTML = '<div><div class="fjsearch"> </div><div class="fjsearch"><p>Authored content</p></div></div>';

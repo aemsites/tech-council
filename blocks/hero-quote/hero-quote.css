@@ -65,7 +65,7 @@ main > .hero-quote-container ~ .section {
 main > .hero-quote-container ~ .section > div {
   box-sizing: border-box;
   width: min(100% - 2 * var(--tc-space-200), var(--container-max-width));
-  margin: 0 auto var(--tc-space-200);
+  margin: 0 auto var(--tc-homepage-block-gap, var(--tc-space-200));
   padding: var(--tc-space-200) 20px 20px;
   background-color: var(--tc-color-surface);
   border-radius: var(--tc-radius-card);
@@ -98,20 +98,33 @@ main > .hero-quote-container ~ .section > .carousel-cta-wrapper:has(.carousel-ct
 
 /* the AI prompt card sits on the canvas between the greeting and the widgets, like EXC */
 main > .hero-quote-container ~ .section > .doc-search-wrapper:has(.content-ai-search-launcher) {
-  margin-bottom: var(--tc-space-500);
+  margin-bottom: var(--tc-homepage-block-gap, var(--tc-space-500));
   padding: 0;
   background-color: transparent;
 }
 
-/* breathing room above the footer, independent of which panel ends the page
-   (32px + the last panel's 16px margin = 48px) */
+/* Keep breathing room above the footer in addition to the panel gap. */
 main:has(> .hero-quote-container) {
   padding-bottom: var(--tc-space-400);
 }
 
+main:has(> .hero-quote-container):has(> .doc-search-container) {
+  --tc-homepage-block-gap: var(--tc-space-300);
+}
+
 @media (width >= 600px) {
+  main:has(> .hero-quote-container):has(> .doc-search-container) {
+    --tc-homepage-block-gap: var(--tc-space-400);
+  }
+
   main > .hero-quote-container ~ .section > div {
     width: min(100% - 2 * var(--tc-space-400), var(--container-max-width));
+  }
+}
+
+@media (width >= 900px) {
+  main:has(> .hero-quote-container):has(> .doc-search-container) {
+    --tc-homepage-block-gap: var(--tc-space-500);
   }
 }
 
