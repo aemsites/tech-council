@@ -257,6 +257,11 @@ poster; these are not claimed to be screenshots from the recording. The block
 also supports an authored **Related Talks** table with a same-origin recordings
 JSON link, using the current page's `talk` query parameter to select the talk.
 Cards preserve listing filters but do not inherit another talk's playback time.
+Speaker names on recording cards, detail pages, and related talks link to
+`/recordings?speaker=Name`. This exact, case-insensitive filter includes co-presented
+talks and ignores parenthesized affiliations when matching a speaker. Names are
+separated by commas, semicolons, ampersands, or newlines outside parentheses.
+The visible speaker filter can be removed independently or with **Clear filters**.
 
 Event fragments link to their owning `/events` page. Indexed sign-in captures
 are excluded rather than being presented as event or recording content.

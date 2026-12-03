@@ -1,5 +1,22 @@
 /* add global styles that can be loaded post LCP here */
 
+a.recordings-speaker-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--tc-color-border-strong);
+  text-underline-offset: 3px;
+}
+
+a.recordings-speaker-link:hover {
+  color: var(--tc-color-accent);
+  text-decoration-color: currentcolor;
+}
+
+a.recordings-speaker-link:focus-visible {
+  outline: 2px solid var(--tc-color-focus);
+  outline-offset: 3px;
+}
+
 /* Back-to-top floating action button */
 .back-to-top {
   position: fixed;

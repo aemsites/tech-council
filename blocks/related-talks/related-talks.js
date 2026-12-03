@@ -1,6 +1,7 @@
 import normalizeSheetRow from '../../utils/sheet.js';
 import { getRecordingCategory, getRecordingTags } from '../../utils/recording-fields.js';
 import getRelatedTalks, { getTalkDate } from '../../utils/related-talks.js';
+import appendSpeakerLinks from '../../utils/recording-speakers.js';
 
 let blockCount = 0;
 
@@ -66,14 +67,13 @@ function createCard(match) {
   const { recording, sharedTags, sameCategory } = match;
   const item = document.createElement('li');
   item.className = 'related-talks-card';
-  const link = document.createElement('a');
+  const link = document.createElement('div');
   link.className = 'related-talks-link';
   const url = new URL(window.location.href);
   url.pathname = '/recordings';
   url.searchParams.set('talk', text(recording.title));
   url.searchParams.delete('t');
   url.hash = '';
-  link.href = url.href;
   link.append(createThumbnail(recording, sharedTags));
   const content = document.createElement('div');
   content.className = 'related-talks-content';
@@ -85,12 +85,16 @@ function createCard(match) {
   if (sharedTags.length) relation = sharedTags.slice(0, 2).join(', ');
   reason.textContent = relation;
   const title = document.createElement('h3');
-  title.textContent = text(recording.title);
+  const titleLink = document.createElement('a');
+  titleLink.className = 'related-talks-title-link';
+  titleLink.href = url.href;
+  titleLink.textContent = text(recording.title);
+  title.append(titleLink);
   content.append(reason, title);
   if (text(recording.speaker)) {
     const speaker = document.createElement('p');
     speaker.className = 'related-talks-speaker';
-    speaker.textContent = text(recording.speaker);
+    appendSpeakerLinks(speaker, recording);
     content.append(speaker);
   }
   const date = getTalkDate(recording.date);

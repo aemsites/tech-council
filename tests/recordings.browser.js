@@ -26,7 +26,12 @@ export default async function testRecordings() {
     {
       title: 'Tool discovery', tags: 'MCP, AI', thumbnailurl: '/icons/tc-logo.png', date: '46056',
     },
-    { title: 'Agent architecture', tags: 'AI', thumbnailurl: 'data:text/html,blocked' },
+    {
+      title: 'Agent architecture',
+      tags: 'AI',
+      thumbnailurl: 'data:text/html,blocked',
+      speaker: 'Test speaker, Co-presenter (Research, Lab)',
+    },
     { title: 'Workflow automation', category: 'Tech Talks' },
     { title: 'Unrelated subject', category: 'Other' },
     { title: row.title.toUpperCase(), tags: 'MCP' },
@@ -72,6 +77,11 @@ export default async function testRecordings() {
       block.querySelector('.recordings-detail-metadata')?.textContent.includes(row.speaker),
       'Talk metadata stays visible',
     );
+    const speakerLink = block.querySelector('.recordings-detail-metadata .recordings-speaker-link');
+    assert(
+      new URL(speakerLink.href).searchParams.get('speaker') === row.speaker,
+      'Detail speaker names open their dedicated recording filter',
+    );
     const schema = JSON.parse(document.head.querySelector('script[data-tech-council-metadata]').textContent);
     const video = schema['@graph'].find((entity) => entity.mainEntity)?.mainEntity;
     assert(
@@ -111,6 +121,13 @@ export default async function testRecordings() {
     await thumbnail.decode();
     assert(thumbnail.naturalWidth > 0, 'An authored image renders successfully');
     assert(!cards[1].querySelector('.related-talks-image'), 'Unsafe thumbnail URLs are rejected');
+    const relatedSpeakers = cards[1].querySelectorAll('.recordings-speaker-link');
+    assert(relatedSpeakers.length === 2, 'Each co-presenter gets a separate link on related talks');
+    assert(
+      new URL(relatedSpeakers[1].href).searchParams.get('speaker') === 'Co-presenter',
+      'Affiliation punctuation is not treated as another speaker',
+    );
+    assert(!recommendations.querySelector('a a, a button'), 'Related cards never nest interactive links');
     thumbnail.dispatchEvent(new Event('error'));
     assert(
       !thumbnail.isConnected && cards[0].querySelector('.related-talks-poster'),
@@ -134,7 +151,25 @@ export default async function testRecordings() {
       !authored.hidden && authored.querySelectorAll('.related-talks-card').length === 3,
       'An independently authored block resolves its sheet and current recording',
     );
-    return ['Recording resources, summary modal transitions, and related-talk ranking/thumbnails'];
+    const listingUrl = new URL('/recordings?speaker=test+speaker', window.location.origin);
+    window.history.replaceState(null, '', listingUrl);
+    await decorate(block);
+    assert(block.querySelectorAll('.recordings-list > li').length === 2, 'Speaker filtering is exact and case-insensitive, including co-presented talks');
+    assert(!block.querySelector('.recordings-list a a'), 'Listing cards keep independent speaker and talk links');
+    const talkTarget = new URL(block.querySelector('.recordings-talk-link').href);
+    assert(talkTarget.searchParams.get('speaker') === 'test speaker', 'Talk navigation preserves the speaker filter');
+    const chip = block.querySelector('.recordings-speaker-filter');
+    assert(!chip.hidden && chip.textContent.includes('test speaker'), 'The active speaker filter is visible');
+    chip.click();
+    assert(block.querySelectorAll('.recordings-list > li').length === related.length + 1, 'Clearing the speaker filter restores all recordings');
+    assert(!new URL(window.location.href).searchParams.has('speaker'), 'Clearing removes the filter from the URL');
+    window.history.replaceState(null, '', new URL('/recordings?speaker=Research', window.location.origin));
+    await decorate(block);
+    assert(block.querySelector('.recordings-list').classList.contains('is-empty'), 'An affiliation or partial name does not match an unrelated person');
+    block.querySelector('.recordings-clear-filters:not(.recordings-speaker-filter)').click();
+    assert(block.querySelectorAll('.recordings-list > li').length === related.length + 1, 'Clear filters also resets a speaker-only empty state');
+    block.recordingsLayoutCleanup?.();
+    return ['Recording resources, summary modal transitions, related talks, and individual speaker filters'];
   } finally {
     window.fetch = originalFetch;
     window.history.replaceState(null, '', originalURL);
