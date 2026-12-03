@@ -47,8 +47,13 @@ function setup(t, { reduced = false, supported = true } = {}) {
     else globalThis.IntersectionObserver = observerBefore;
   });
   const blocks = [];
-  const root = { ...events(), animate() {}, querySelectorAll: () => blocks };
-  function block(top, height = 100) {
+  const cards = [];
+  const root = {
+    ...events(),
+    animate() {},
+    querySelectorAll: (selector) => (selector === '.block' ? blocks : cards),
+  };
+  function block(top, height = 100, card = false) {
     const calls = [];
     const target = {
       isConnected: true,
@@ -67,7 +72,7 @@ function setup(t, { reduced = false, supported = true } = {}) {
       },
       calls,
     };
-    blocks.push(target);
+    (card ? cards : blocks).push(target);
     return target;
   }
   return {
@@ -142,6 +147,25 @@ test('changing to reduced motion cancels animation and removes all listeners', (
   assert.equal(root.listeners.size, 0);
   assert.equal(preference.listeners.size, 0);
   assert.equal(window.listeners.size, 0);
+});
+
+test('visible cards stagger on entry without also animating their containing block', (t) => {
+  const { root, block, observers } = setup(t);
+  const container = block(1000);
+  const cards = [100, 100, 400, 400, 700].map((top) => block(top, 100, true));
+  block(100, 0, true);
+  container.contains = (target) => cards.includes(target);
+  const stop = initMotion(root);
+  const observer = observers[0];
+  assert.deepEqual([...observer.targets], cards);
+  observer.callback(cards.map((target) => ({ target, isIntersecting: true })));
+  assert.deepEqual(cards.map((card) => card.calls[0].options.delay), [0, 65, 130, 195, 195]);
+  assert(cards.every((card) => card.calls[0].options.fill === 'backwards'));
+  assert.equal(observer.targets.size, 0);
+  assert.equal(container.calls.length, 0);
+  root.dispatch('focusin', { target: cards[2] });
+  assert.equal(cards[2].calls[0].animation.cancelled, true);
+  stop();
 });
 
 function setupDialog(t, options) {

@@ -3,6 +3,7 @@ import parseRecordingTime, { getRecordingTime } from '../../utils/recording-time
 import { getRecordingCategory, getRecordingTags } from '../../utils/recording-fields.js';
 import updatePageMetadata, { canonicalPageUrl, metadataDate, metadataList } from '../../utils/metadata.js';
 import { dialogMotion } from '../../scripts/motion.js';
+import { buildBlock, decorateBlock, loadBlock } from '../../scripts/aem.js';
 
 // Keep the player available to re-enable once SharePoint embedding is reliable.
 const EMBEDDED_PLAYER_ENABLED = false;
@@ -1460,9 +1461,16 @@ async function renderTalkDetail(block, data, talk) {
     if (url.hash.startsWith('#t=')) url.hash = '';
     window.history.replaceState(null, '', url);
   });
+  const relatedWrapper = document.createElement('div');
+  const related = buildBlock('related-talks', '');
+  related.relatedTalks = { recordings: data, current: row };
+  relatedWrapper.append(related);
+  article.append(relatedWrapper);
+  decorateBlock(related);
   await Promise.all([
     renderTalkContent(surface, row.summary),
     renderTalkContent(surface, row.transcript, 'transcript'),
+    loadBlock(related),
   ]);
 }
 

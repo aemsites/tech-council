@@ -18,14 +18,27 @@ export default async function testRecordings() {
     recordinglink: 'https://adobe.sharepoint.com/sites/test/recording.mp4',
     presentationlink: 'https://adobe.sharepoint.com/sites/test/slides.pptx',
     summary: '/drafts/browser-test-summary',
+    tags: 'AI, MCP',
+    category: 'Tech Talks',
   };
+  let sheetRequests = 0;
+  const related = [
+    {
+      title: 'Tool discovery', tags: 'MCP, AI', thumbnailurl: '/icons/tc-logo.png', date: '46056',
+    },
+    { title: 'Agent architecture', tags: 'AI', thumbnailurl: 'data:text/html,blocked' },
+    { title: 'Workflow automation', category: 'Tech Talks' },
+    { title: 'Unrelated subject', category: 'Other' },
+    { title: row.title.toUpperCase(), tags: 'MCP' },
+  ];
   const assert = (condition, message) => {
     if (!condition) throw new Error(message);
   };
   window.fetch = async (input, options) => {
     const url = new URL(input, window.location.origin);
     if (url.pathname === '/forms/recording-form/recordings.json') {
-      return Response.json({ data: [row] });
+      sheetRequests += 1;
+      return Response.json({ data: [row, ...related] });
     }
     if (url.pathname === '/api/likes') return new Response(null, { status: 404 });
     if (url.pathname === '/drafts/browser-test-summary.plain.html') {
@@ -35,7 +48,7 @@ export default async function testRecordings() {
   };
   try {
     const url = new URL(originalURL);
-    url.search = new URLSearchParams({ talk: row.title, t: '30' });
+    url.search = new URLSearchParams({ talk: row.title, t: '30', q: 'MCP' });
     window.history.replaceState(null, '', url);
     await decorate(block);
     assert(
@@ -78,7 +91,50 @@ export default async function testRecordings() {
     assert(!dialog.open && slot.contains(summary), 'Summary returns to its slot after exit');
     assert(toggle.getAttribute('aria-label') === 'Read full screen', 'Toggle label is restored');
     assert(document.activeElement === toggle, 'Summary exit restores focus to its moved invoker');
-    return ['Recording resources and seek links; summary modal transitions and focus restoration'];
+    const recommendations = block.querySelector('.related-talks');
+    const cards = [...recommendations.querySelectorAll('.related-talks-card')];
+    assert(recommendations.dataset.blockStatus === 'loaded', 'Recommendations use the EDS block loader');
+    assert(cards.length === 3, 'Only genuinely related talks are shown');
+    assert(cards[0].querySelector('h3').textContent === 'Tool discovery', 'Shared tags rank first');
+    const target = new URL(cards[0].querySelector('a').href);
+    assert(
+      target.pathname === '/recordings' && target.searchParams.get('talk') === 'Tool discovery',
+      'Related cards navigate to the correct recording detail',
+    );
+    assert(!target.searchParams.has('t'), 'Related recordings do not inherit the previous seek time');
+    assert(target.searchParams.get('q') === 'MCP', 'Related navigation retains the listing filters');
+    assert(sheetRequests === 1, 'The related block reuses the already-loaded sheet');
+    const thumbnail = cards[0].querySelector('.related-talks-image');
+    assert(thumbnail?.getAttribute('src').endsWith('/icons/tc-logo.png'), 'Authored thumbnails are used');
+    assert(thumbnail.loading === 'lazy', 'Recommendation thumbnails load lazily');
+    thumbnail.loading = 'eager';
+    await thumbnail.decode();
+    assert(thumbnail.naturalWidth > 0, 'An authored image renders successfully');
+    assert(!cards[1].querySelector('.related-talks-image'), 'Unsafe thumbnail URLs are rejected');
+    thumbnail.dispatchEvent(new Event('error'));
+    assert(
+      !thumbnail.isConnected && cards[0].querySelector('.related-talks-poster'),
+      'Unavailable thumbnails fall back to a branded poster without broken images',
+    );
+    const { default: decorateRelated } = await import('../blocks/related-talks/related-talks.js');
+    const empty = document.createElement('div');
+    empty.relatedTalks = { recordings: [row], current: row };
+    await decorateRelated(empty);
+    assert(empty.hidden && !empty.children.length, 'A lone recording leaves no empty recommendation UI');
+    const fallback = document.createElement('div');
+    fallback.relatedTalks = { recordings: related, current: { title: row.title } };
+    await decorateRelated(fallback);
+    assert(fallback.querySelector('h2').textContent === 'More recordings', 'Recent-only fallback is labelled honestly');
+    const authored = document.createElement('div');
+    const source = document.createElement('a');
+    source.href = '/forms/recording-form/recordings.json?sheet=recordings';
+    authored.append(source);
+    await decorateRelated(authored);
+    assert(
+      !authored.hidden && authored.querySelectorAll('.related-talks-card').length === 3,
+      'An independently authored block resolves its sheet and current recording',
+    );
+    return ['Recording resources, summary modal transitions, and related-talk ranking/thumbnails'];
   } finally {
     window.fetch = originalFetch;
     window.history.replaceState(null, '', originalURL);

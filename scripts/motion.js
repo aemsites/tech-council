@@ -62,8 +62,8 @@ export function dialogMotion(dialog) {
 }
 
 /**
- * Reveal below-fold blocks once, without hiding content before enhancement.
- * The existing EDS layout and above-fold/LCP content stay untouched.
+ * Reveal cards in small staggered groups and below-fold content once.
+ * Content stays visible when JavaScript or motion support is unavailable.
  * @param {Element} root Main content container
  * @returns {Function} Disconnect observers and cancel in-flight animations
  */
@@ -72,18 +72,25 @@ export default function initMotion(root) {
   if (!root || preference.matches || !window.IntersectionObserver || !root.animate) return () => {};
 
   const animations = new Map();
+  const cards = [...root.querySelectorAll('.related-talks-card')];
+  const cardSet = new Set(cards);
   const observer = new IntersectionObserver((entries) => {
+    let order = 0;
     entries.forEach(({ target, isIntersecting }) => {
       if (!isIntersecting) return;
       observer.unobserve(target);
       if (!target.isConnected || preference.matches) return;
 
+      const card = cardSet.has(target);
+      const delay = card ? Math.min(order, 3) * 65 : 0;
+      if (card) order += 1;
       const animation = target.animate([
-        { opacity: 0, transform: 'translateY(12px)' },
+        { opacity: 0, transform: `translateY(${card ? 20 : 12}px)` },
         { opacity: 1, transform: 'translateY(0)' },
       ], {
-        duration: 360,
+        duration: card ? 440 : 360,
         easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+        ...(card ? { delay, fill: 'backwards' } : {}),
       });
       animations.set(target, animation);
       const finished = () => animations.delete(target);
@@ -92,8 +99,12 @@ export default function initMotion(root) {
   }, { threshold: 0, rootMargin: '0px 0px -24px 0px' });
 
   root.querySelectorAll('.block').forEach((block) => {
+    if (cards.some((card) => block.contains(card))) return;
     const bounds = block.getBoundingClientRect();
     if (bounds.top >= window.innerHeight && bounds.height > 0) observer.observe(block);
+  });
+  cards.forEach((card) => {
+    if (card.getBoundingClientRect().height > 0) observer.observe(card);
   });
 
   const onFocus = ({ target }) => {

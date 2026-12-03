@@ -243,6 +243,21 @@ The recordings listing keeps its search, sort, date period, and tags in the URL.
 Talk links retain that state, and returning to the listing restores its scroll
 position when session storage is available. Advanced filters collapse on mobile;
 search and the result count stay visible.
+
+Recording detail pages automatically include a **Related talks** block below the
+summary/transcript, reusing the loaded recordings sheet. Recommendations prefer
+shared `tags` (case-insensitive), then `category`, then title-topic matches, with
+newer talks first when relevance ties. The current talk and duplicate titles are
+excluded. If nothing is related, the block is labelled **More recordings** and
+shows recent talks instead.
+
+Set a recording's optional `thumbnailUrl` column to a published image URL to use
+its thumbnail. Missing, invalid, or unavailable images use a branded Tech Council
+poster; these are not claimed to be screenshots from the recording. The block
+also supports an authored **Related Talks** table with a same-origin recordings
+JSON link, using the current page's `talk` query parameter to select the talk.
+Cards preserve listing filters but do not inherit another talk's playback time.
+
 Event fragments link to their owning `/events` page. Indexed sign-in captures
 are excluded rather than being presented as event or recording content.
 If matches exist but none have usable page links, the results explain that rather
