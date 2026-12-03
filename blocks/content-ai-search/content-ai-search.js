@@ -354,6 +354,30 @@ function resultCard(result) {
   return item;
 }
 
+function sourceCard(result, number) {
+  const item = element('li');
+  const link = element('a', 'source-link');
+  link.href = result.url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  const index = element('span', 'source-number', String(number));
+  index.setAttribute('aria-hidden', 'true');
+  const body = element('span', 'source-body');
+  body.append(element('span', 'source-title', result.title));
+  if (result.speakers.length) {
+    body.append(element('span', 'source-context', result.speakers.join(', ')));
+  }
+  const type = { recording: 'Recording', event: 'Event', page: 'Page' }[result.type] || 'Page';
+  const meta = element('span', 'source-meta', type);
+  if (result.startSeconds !== null) {
+    meta.append(' ', element('span', 'source-time', `At ${formatRecordingTime(result.startSeconds)}`));
+  }
+  body.append(meta);
+  link.append(index, body, element('span', 'visually-hidden', ' (opens in a new tab)'));
+  item.append(link);
+  return item;
+}
+
 function hybridQuery(text) {
   const words = text.split(/\s+/).length;
   return {
@@ -576,8 +600,8 @@ export default function decorate(block) {
   const sourceDisclosure = element('details', 'source-disclosure');
   const sourceSummary = element('summary', 'source-summary', 'Sources');
   const sourceCount = element('span', 'source-count');
-  sourceSummary.append(sourceCount);
-  const sources = element('ul', 'sources');
+  sourceSummary.append(' ', sourceCount);
+  const sources = element('ol', 'sources');
   sources.setAttribute('role', 'list');
   sourceDisclosure.append(sourceSummary, sources);
   const actions = element('div', 'answer-actions');
@@ -860,23 +884,11 @@ export default function decorate(block) {
         const result = normalizeResult(hit, sourcePages, query);
         if (!result || seen.has(result.key)) return;
         seen.add(result.key);
-        const item = element('li');
-        const link = element('a', '', result.title);
-        if (result.startSeconds !== null) {
-          link.append(element('span', 'source-time', formatRecordingTime(result.startSeconds)));
-        }
-        link.href = result.url;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        item.append(link);
-        if (result.speakers.length) {
-          item.append(element('span', 'source-context', result.speakers.join(', ')));
-        }
-        sources.append(item);
+        sources.append(sourceCard(result, sources.children.length + 1));
       });
       sourceDisclosure.hidden = !sources.children.length;
       sourceDisclosure.open = false;
-      sourceCount.textContent = ` (${sources.children.length})`;
+      sourceCount.textContent = String(sources.children.length);
       answer.hidden = !answerText.textContent.trim();
       answerStatus.textContent = answer.hidden ? 'No answer found. Try another question.' : 'Answer ready.';
       answerStatus.classList.toggle('content-ai-search-visually-hidden', !answer.hidden);

@@ -537,23 +537,6 @@
   font-size: 13px;
 }
 
-.content-ai-search-source-time {
-  flex: none;
-  margin-inline-start: 10px;
-  padding: 2px 6px;
-  border-radius: var(--radius-xs);
-  background: var(--surface-tint-light);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-
-.content-ai-search-source-context {
-  display: block;
-  margin: 4px 14px 8px;
-  color: var(--text-muted);
-  font-size: 13px;
-}
-
 @media (width <= 768px) {
   .content-ai-search-filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -683,14 +666,14 @@
   align-items: center;
   min-height: 44px;
   box-sizing: border-box;
-  gap: 6px;
+  gap: 8px;
   padding: 8px 12px;
-  border: 1px solid var(--border-subtle);
+  border: 0;
   border-radius: 8px;
-  background: var(--background-color);
+  background: transparent;
   color: var(--text-color);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
   line-height: 1.5;
   list-style: none;
   cursor: pointer;
@@ -719,35 +702,139 @@
 }
 
 .content-ai-search-source-count {
+  display: inline-grid;
+  min-width: 24px;
+  height: 24px;
+  box-sizing: border-box;
+  place-items: center;
+  padding-inline: 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--background-color);
   color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .content-ai-search-sources {
   display: grid;
-  max-width: 70ch;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  max-width: 960px;
   gap: 8px;
-  margin: 12px 0 0;
+  margin: 8px 0 0;
   padding: 0;
   list-style: none;
 }
 
-.content-ai-search-sources a {
-  display: flex;
-  align-items: center;
+.content-ai-search-sources > li {
+  display: grid;
+  min-width: 0;
+}
+
+.content-ai-search-source-link {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 16px;
+  align-items: start;
   min-height: 44px;
   box-sizing: border-box;
-  padding: 8px 14px;
+  gap: 12px;
+  padding: 12px 14px;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
-  color: var(--text-muted);
+  background: var(--background-color);
+  color: var(--link-color);
   font-size: 14px;
+  line-height: 1.5;
   text-decoration: none;
 }
 
-.content-ai-search-sources a:hover {
+.content-ai-search-source-link::after {
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  background-color: var(--text-muted);
+  mask: url('./arrow-up.svg') no-repeat center / contain;
+  content: '';
+  transform: rotate(45deg);
+}
+
+.content-ai-search-source-link:hover {
   border-color: var(--link-color);
   background: var(--surface-tint-light);
-  color: var(--link-color);
+  text-decoration: none;
+}
+
+.content-ai-search-source-link:hover::after {
+  background-color: currentcolor;
+}
+
+.content-ai-search-source-number {
+  display: grid;
+  height: 24px;
+  place-items: center;
+  border-radius: var(--radius-xs);
+  background: var(--surface-tint-light);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.content-ai-search-source-body {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.content-ai-search-source-title {
+  font-weight: 600;
+}
+
+.content-ai-search-source-link:hover .content-ai-search-source-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.content-ai-search-source-context,
+.content-ai-search-source-meta {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.content-ai-search-source-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.content-ai-search-source-time {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes content-ai-search-sources-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .content-ai-search-source-summary::before {
+    transition: transform 160ms ease;
+  }
+
+  .content-ai-search-source-disclosure[open] > .content-ai-search-sources {
+    animation: content-ai-search-sources-in 180ms ease-out;
+  }
+
+  .content-ai-search-source-disclosure[open] > .content-ai-search-sources:focus-within {
+    animation: none;
+  }
 }
 
 .content-ai-search-disclaimer {
@@ -825,6 +912,15 @@
 
   .content-ai-search-answer-text {
     font-size: 16px;
+  }
+
+  .content-ai-search-sources {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .content-ai-search-source-link {
+    gap: 8px;
+    padding: 12px;
   }
 
   .content-ai-search-results[data-layout="list"] img {
