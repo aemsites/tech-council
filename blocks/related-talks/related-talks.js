@@ -2,6 +2,7 @@ import normalizeSheetRow from '../../utils/sheet.js';
 import { getRecordingCategory, getRecordingTags } from '../../utils/recording-fields.js';
 import getRelatedTalks, { getTalkDate } from '../../utils/related-talks.js';
 import appendSpeakerLinks from '../../utils/recording-speakers.js';
+import appendTagLinks from '../../utils/recording-tags.js';
 
 let blockCount = 0;
 
@@ -82,8 +83,8 @@ function createCard(match) {
   let relation = 'More from Tech Council';
   if (match.relevance) relation = 'Similar topic';
   if (sameCategory) relation = getRecordingCategory(recording);
-  if (sharedTags.length) relation = sharedTags.slice(0, 2).join(', ');
-  reason.textContent = relation;
+  if (sharedTags.length) appendTagLinks(reason, sharedTags.slice(0, 2));
+  else reason.textContent = relation;
   const title = document.createElement('h3');
   const titleLink = document.createElement('a');
   titleLink.className = 'related-talks-title-link';

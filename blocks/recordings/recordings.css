@@ -239,6 +239,29 @@ fieldset.recordings-filter-group {
   min-width: 0;
 }
 
+.recordings-page-title {
+  margin: 0 0 var(--tc-space-200);
+  font-size: var(--tc-font-size-700);
+  line-height: var(--tc-line-height-heading);
+  color: var(--tc-color-text-heading);
+}
+
+@media (width >= 900px) {
+  .recordings-overview {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--tc-space-100) var(--tc-space-200);
+    margin-bottom: var(--tc-space-200);
+  }
+
+  .recordings-overview .recordings-status,
+  .recordings-overview .recordings-learning-link {
+    margin: 0;
+  }
+}
+
 .recordings-list {
   list-style: none;
   margin: 0;
@@ -350,7 +373,8 @@ fieldset.recordings-filter-group {
   outline: none;
 }
 
-.recordings-list .recordings-speaker-link {
+.recordings-list .recordings-speaker-link,
+.recordings-list .recordings-tag-link {
   position: relative;
   z-index: 1;
 }
@@ -1402,6 +1426,12 @@ fieldset.recordings-filter-group {
   font-size: var(--tc-font-size-75);
   line-height: 1.3;
   overflow-wrap: anywhere;
+}
+
+.recordings .recordings-card-body .recordings-tag:hover,
+.recordings .recordings-card-body .recordings-tag:focus-visible {
+  text-decoration: underline;
+  background: var(--tc-color-canvas);
 }
 
 /* Responsive: sidebar above content on smaller screens */

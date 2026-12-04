@@ -15,6 +15,7 @@ import {
   createRadioOrCheckboxUsingEnum,
   extractIdFromUrl,
   getHTMLRenderType,
+  getPersonalAutocomplete,
   getSitePageName,
   setConstraints,
   setPlaceholder,
@@ -170,7 +171,7 @@ function inputDecorator(field, element) {
       input.title = stripTags(field.tooltip, '');
     }
     input.readOnly = field.readOnly;
-    input.autocomplete = field.autoComplete ?? 'off';
+    input.autocomplete = field.autoComplete ?? field.autocomplete ?? getPersonalAutocomplete(field) ?? 'off';
     input.disabled = field.enabled === false;
     if (field.fieldType === 'drop-down' && field.readOnly) {
       input.disabled = true;
@@ -301,6 +302,17 @@ export async function generateFormRendition(panel, container, formId, getItems =
   container.append(...children.filter((_) => _ != null));
   decoratePanelContainer(panel, container);
   await componentDecorator(container, panel, null, formId);
+  if (container.tagName === 'FORM' && !container.querySelector('.panel-wrapper, .wizard, .repeat-wrapper')) {
+    container.classList.add('desktop-compact');
+    const firstIndex = items.findIndex((field) => getPersonalAutocomplete(field) === 'given-name');
+    const first = children[firstIndex];
+    const last = first?.nextElementSibling;
+    if (last && getPersonalAutocomplete(items[firstIndex + 1]) === 'family-name'
+      && [first, last].every((child) => ![...child.classList].some((name) => /^col-\d+$/.test(name)))) {
+      first.classList.add('personal-name-pair');
+      last.classList.add('personal-name-pair');
+    }
+  }
 }
 
 function enableValidation(form) {
@@ -491,6 +503,20 @@ function addRequestContextToForm(formDef) {
   }
 }
 
+export function ensureFormPageHeading(block, form) {
+  const main = block.closest('main');
+  if (!main || !form.classList.contains('desktop-compact')) return;
+  const visibleHeading = [...main.querySelectorAll('h1, h2, h3, .hero-quote-quotation')]
+    .some((heading) => heading.textContent.trim()
+      && !heading.closest('.visually-hidden, [hidden], [data-visible="false"]'));
+  if (visibleHeading) return;
+  const heading = main.querySelector('h1') || document.createElement('h1');
+  heading.classList.remove('visually-hidden');
+  heading.classList.add('form-page-title');
+  heading.textContent = document.title.replace(/\s*[|–—]\s*Tech Council.*$/i, '').trim() || 'Tech Council';
+  (block.closest('.form-wrapper') || block).prepend(heading);
+}
+
 export default async function decorate(block) {
   let container = block.querySelector('a[href]');
   let formDef;
@@ -546,5 +572,6 @@ export default async function decorate(block) {
       form.dataset.formpath = formDef.properties['fd:path'];
     }
     container.replaceWith(form);
+    ensureFormPageHeading(block, form);
   }
 }

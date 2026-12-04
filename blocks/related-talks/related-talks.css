@@ -64,7 +64,8 @@
   outline: none;
 }
 
-.related-talks .recordings-speaker-link {
+.related-talks .recordings-speaker-link,
+.related-talks .recordings-tag-link {
   position: relative;
   z-index: 1;
 }

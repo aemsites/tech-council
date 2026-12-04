@@ -2,6 +2,7 @@ import decorateCommunities from '../blocks/communities-card-list/communities-car
 import decorateHero from '../blocks/hero-quote/hero-quote.js';
 import decorateFooter from '../blocks/footer/footer.js';
 import decorateEvents from '../blocks/events/events.js';
+import decorateIconCards from '../blocks/icon-cards/icon-cards.js';
 import { decorateMain } from '../scripts/scripts.js';
 import { loadCSS } from '../scripts/aem.js';
 import initMotion from '../scripts/motion.js';
@@ -57,7 +58,7 @@ export default async function testUIBlocks() {
     originalClearInterval(id);
   };
   try {
-    await Promise.all(['communities-card-list', 'hero-quote', 'events']
+    await Promise.all(['communities-card-list', 'hero-quote', 'events', 'icon-cards']
       .map((name) => loadCSS(`/blocks/${name}/${name}.css`)));
     assert(document.querySelectorAll('body > main h1').length === 1, 'The page exposes one main heading');
     const account = document.querySelector('.nav-account .nav-tool-button');
@@ -86,6 +87,32 @@ export default async function testUIBlocks() {
     decorateMain(authored);
     assert(authored.querySelectorAll('.fjsearch').length === 1, 'Only the empty retired search block is removed');
     assert(authored.textContent.includes('Authored content'), 'Authored search content is not discarded');
+
+    const iconCards = document.createElement('div');
+    iconCards.className = 'icon-cards block';
+    iconCards.innerHTML = '<div><div></div><div><h3>Collaboration fixture</h3></div></div>';
+    fixture.append(iconCards);
+    await decorateIconCards(iconCards);
+    const iconRail = iconCards.querySelector('ul');
+    const railScrolls = [];
+    Object.defineProperties(iconRail, {
+      clientWidth: { value: 300 },
+      scrollWidth: { value: 900 },
+      scrollLeft: { value: 0, writable: true },
+    });
+    iconRail.scrollTo = (options) => railScrolls.push(['to', options]);
+    iconRail.scrollBy = (options) => railScrolls.push(['by', options]);
+    const previousIcon = iconCards.querySelector('.icon-cards-nav-prev');
+    const nextIcon = iconCards.querySelector('.icon-cards-nav-next');
+    previousIcon.click();
+    iconRail.scrollLeft = 300;
+    previousIcon.click();
+    iconRail.scrollLeft = 0;
+    nextIcon.click();
+    iconRail.scrollLeft = 600;
+    nextIcon.click();
+    assert(railScrolls.length === 4 && railScrolls.every(([, options]) => options.behavior === (reduced ? 'instant' : 'smooth')), 'All collaboration arrow paths honor the current motion preference');
+    assert(railScrolls.map(([method, options]) => `${method}:${options.left}`).join(',') === 'to:600,by:-300,by:300,to:0', 'Collaboration arrows preserve paging and edge wrapping');
 
     const sidebar = document.querySelector('main .recordings-sidebar');
     if (sidebar && window.innerWidth > 768) {

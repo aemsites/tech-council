@@ -36,6 +36,12 @@
   margin: 0;
 }
 
+@media (width >= 900px) {
+  main:not(:has(> .doc-search-container)) > .hero-quote-container ~ .section > div + .section-heading-wrapper .section-heading.block {
+    margin: var(--tc-space-400) 0 var(--tc-space-200);
+  }
+}
+
 /* When a heading opens the page (e.g. /resources) it acts as the page title */
 main > .section:first-child > .section-heading-wrapper:first-child .section-heading.block {
   margin: var(--tc-space-500) 0 var(--tc-space-300);

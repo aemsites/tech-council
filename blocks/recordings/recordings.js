@@ -4,6 +4,7 @@ import {
   getRecordingCategory, getRecordingTags, getRecordingSpeakers, getSpeakerName,
 } from '../../utils/recording-fields.js';
 import appendSpeakerLinks from '../../utils/recording-speakers.js';
+import appendTagLinks from '../../utils/recording-tags.js';
 import updatePageMetadata, { canonicalPageUrl, metadataDate, metadataList } from '../../utils/metadata.js';
 import { dialogMotion } from '../../scripts/motion.js';
 import { buildBlock, decorateBlock, loadBlock } from '../../scripts/aem.js';
@@ -484,12 +485,7 @@ function buildRecordingsCard(row, rowIdx) {
     const tagList = document.createElement('p');
     tagList.className = 'recordings-tags';
     tagList.setAttribute('aria-label', 'Tags');
-    tags.forEach((tag) => {
-      const tagEl = document.createElement('span');
-      tagEl.className = 'recordings-tag';
-      tagEl.textContent = tag;
-      tagList.append(tagEl);
-    });
+    appendTagLinks(tagList, tags, { chips: true });
     body.append(tagList);
   }
 
@@ -748,15 +744,21 @@ function renderFromSheet(block, data) {
 
   const main = document.createElement('div');
   main.className = 'recordings-main';
+  const heading = document.createElement(document.querySelector('main h1') ? 'h2' : 'h1');
+  heading.className = 'recordings-page-title';
+  heading.textContent = 'Recordings';
+  main.append(heading);
+  const overview = document.createElement('div');
+  overview.className = 'recordings-overview';
   const status = document.createElement('p');
   status.className = 'recordings-status';
   status.setAttribute('role', 'status');
-  main.append(status);
   const paths = document.createElement('a');
   paths.className = 'recordings-learning-link';
   paths.href = '/recordings?view=paths';
   paths.textContent = 'Explore learning paths';
-  main.append(paths);
+  overview.append(status, paths);
+  main.append(overview);
 
   const listContainer = document.createElement('ul');
   listContainer.className = 'recordings-list';
@@ -1368,6 +1370,7 @@ async function renderTalkDetail(block, data, talk) {
     term.textContent = label;
     const description = document.createElement('dd');
     if (label === 'Speaker') appendSpeakerLinks(description, row);
+    else if (label === 'Tags') appendTagLinks(description, tags);
     else description.textContent = value;
     item.append(term, description);
     metadata.append(item);

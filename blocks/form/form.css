@@ -412,7 +412,7 @@ main .form form .checkbox-wrapper[data-id="commitment"] > label {
     flex-basis: calc(100% - 28px);
     font-size: var(--form-font-size-xs);
     margin-bottom: 0;
-    color: var(--text-soft-muted);
+    color: var(--tc-color-text-subdued);
     line-height: 1.45;
 }
 
@@ -940,6 +940,31 @@ main div.form-wrapper {
     padding: var(--tc-space-400);
     border-radius: var(--tc-radius-card);
     border: 1px solid var(--tc-gray-300);
+}
+
+.form-wrapper > .form-page-title {
+    margin: 0 0 var(--tc-space-300);
+    font-size: var(--tc-font-size-500);
+    line-height: var(--tc-line-height-heading);
+    color: var(--tc-color-text-heading);
+}
+
+@media (width >= 900px) {
+    main div.form-wrapper:has(.form form.desktop-compact) {
+        padding: var(--tc-space-300);
+    }
+
+    main .form form.desktop-compact {
+        row-gap: var(--tc-space-200);
+    }
+
+    main .form form.desktop-compact > .field-wrapper {
+        margin-bottom: 0;
+    }
+
+    main .form form.desktop-compact > .personal-name-pair {
+        grid-column: span 6;
+    }
 }
 
 /* Responsive adjustments for mobile */

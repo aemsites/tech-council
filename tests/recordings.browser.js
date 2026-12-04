@@ -1,4 +1,5 @@
 import decorate from '../blocks/recordings/recordings.js';
+import { loadCSS } from '../scripts/aem.js';
 
 // Run in a disposable local preview tab:
 // await (await import('/tests/recordings.browser.js')).default()
@@ -10,6 +11,7 @@ export default async function testRecordings() {
   const originalMetadata = [...document.head.querySelectorAll(metadataSelector)]
     .map((node) => node.cloneNode(true));
   const block = document.createElement('div');
+  block.className = 'recordings block';
   document.body.append(block);
   const row = {
     title: 'Browser test recording',
@@ -18,7 +20,7 @@ export default async function testRecordings() {
     recordinglink: 'https://adobe.sharepoint.com/sites/test/recording.mp4',
     presentationlink: 'https://adobe.sharepoint.com/sites/test/slides.pptx',
     summary: '/drafts/browser-test-summary',
-    tags: 'AI, MCP',
+    tags: 'AI, MCP, C++ / APIs & Tools',
     category: 'Tech Talks',
   };
   let sheetRequests = 0;
@@ -52,6 +54,7 @@ export default async function testRecordings() {
     return originalFetch(input, options);
   };
   try {
+    await loadCSS('/blocks/recordings/recordings.css');
     const url = new URL(originalURL);
     url.search = new URLSearchParams({ talk: row.title, t: '30', q: 'MCP' });
     window.history.replaceState(null, '', url);
@@ -82,6 +85,12 @@ export default async function testRecordings() {
       new URL(speakerLink.href).searchParams.get('speaker') === row.speaker,
       'Detail speaker names open their dedicated recording filter',
     );
+    const detailTags = [...block.querySelectorAll('.recordings-detail-metadata .recordings-tag-link')];
+    assert(detailTags.length === 3 && detailTags.every((tag) => tag.tagName === 'A'), 'Detail topics are independent tag links');
+    const specialTag = 'C++ / APIs & Tools';
+    const tagDestination = new URL(detailTags[2].href);
+    assert(tagDestination.pathname === '/recordings' && tagDestination.searchParams.get('tag') === specialTag, 'Detail topic links encode exact tag text');
+    assert(!tagDestination.searchParams.has('talk') && !tagDestination.searchParams.has('q'), 'Tag navigation starts a listing filter, not a talk or stale search');
     const schema = JSON.parse(document.head.querySelector('script[data-tech-council-metadata]').textContent);
     const video = schema['@graph'].find((entity) => entity.mainEntity)?.mainEntity;
     assert(
@@ -106,13 +115,16 @@ export default async function testRecordings() {
     assert(recommendations.dataset.blockStatus === 'loaded', 'Recommendations use the EDS block loader');
     assert(cards.length === 3, 'Only genuinely related talks are shown');
     assert(cards[0].querySelector('h3').textContent === 'Tool discovery', 'Shared tags rank first');
-    const target = new URL(cards[0].querySelector('a').href);
+    const target = new URL(cards[0].querySelector('.related-talks-title-link').href);
     assert(
       target.pathname === '/recordings' && target.searchParams.get('talk') === 'Tool discovery',
       'Related cards navigate to the correct recording detail',
     );
     assert(!target.searchParams.has('t'), 'Related recordings do not inherit the previous seek time');
     assert(target.searchParams.get('q') === 'MCP', 'Related navigation retains the listing filters');
+    const relatedTags = [...cards[0].querySelectorAll('.related-talks-reason .recordings-tag-link')];
+    assert(relatedTags.length === 2, 'Related topic reasons expose independent tag links');
+    assert(relatedTags.every((tag) => ['MCP', 'AI'].includes(new URL(tag.href).searchParams.get('tag'))), 'Related tag destinations use exact topic filters');
     assert(sheetRequests === 1, 'The related block reuses the already-loaded sheet');
     const thumbnail = cards[0].querySelector('.related-talks-image');
     assert(thumbnail?.getAttribute('src').endsWith('/icons/tc-logo.png'), 'Authored thumbnails are used');
@@ -163,13 +175,48 @@ export default async function testRecordings() {
     chip.click();
     assert(block.querySelectorAll('.recordings-list > li').length === related.length + 1, 'Clearing the speaker filter restores all recordings');
     assert(!new URL(window.location.href).searchParams.has('speaker'), 'Clearing removes the filter from the URL');
+    const tag = [...block.querySelectorAll('.recordings-list .recordings-tag-link')]
+      .find((link) => link.textContent === specialTag);
+    assert(tag?.tagName === 'A' && tag.tabIndex === 0, 'Listing tags are native keyboard-focusable links');
+    tag.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const tagBounds = tag.getBoundingClientRect();
+    assert(
+      document.elementFromPoint(
+        tagBounds.left + tagBounds.width / 2,
+        tagBounds.top + tagBounds.height / 2,
+      )?.closest('.recordings-tag-link') === tag,
+      'The stretched recording link does not cover topic tags',
+    );
+    tag.focus({ preventScroll: true });
+    assert(document.activeElement === tag, 'Topic tags accept keyboard focus');
+    const clickTag = (options = {}) => {
+      let destination;
+      document.addEventListener('click', (event) => {
+        assert(!event.defaultPrevented, 'Application preserves native tag navigation, including modified clicks');
+        destination = new URL(event.target.closest('a').href);
+        event.preventDefault(); // Keep the disposable browser test in the current document.
+      }, { once: true });
+      tag.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...options }));
+      return destination;
+    };
+    const beforeModifiedClick = window.location.href;
+    assert(clickTag({ ctrlKey: true }).searchParams.get('tag') === specialTag, 'Ctrl-click retains the exact native destination');
+    assert(clickTag({ metaKey: true }).searchParams.get('tag') === specialTag, 'Cmd-click retains the exact native destination');
+    assert(window.location.href === beforeModifiedClick, 'Modified topic navigation does not mutate the current listing');
+    window.history.replaceState(null, '', clickTag());
+    await decorate(block);
+    assert(block.querySelectorAll('.recordings-list > li').length === 1, 'Following a topic link filters to matching recordings');
+    assert(block.querySelector('.recordings-title').textContent === row.title, 'Tag navigation opens the exact matching recording set');
+    assert([...block.querySelectorAll('input[name="tag"]')].some((input) => input.checked && input.value === specialTag), 'Topic navigation restores its checked filter control');
+    assert(new URL(window.location.href).searchParams.get('tag') === specialTag, 'Exact topic filter persists in the navigation URL');
+    assert(new URL(block.querySelector('.recordings-talk-link').href).searchParams.get('tag') === specialTag, 'Subsequent talk navigation preserves the selected topic');
     window.history.replaceState(null, '', new URL('/recordings?speaker=Research', window.location.origin));
     await decorate(block);
     assert(block.querySelector('.recordings-list').classList.contains('is-empty'), 'An affiliation or partial name does not match an unrelated person');
     block.querySelector('.recordings-clear-filters:not(.recordings-speaker-filter)').click();
     assert(block.querySelectorAll('.recordings-list > li').length === related.length + 1, 'Clear filters also resets a speaker-only empty state');
     block.recordingsLayoutCleanup?.();
-    return ['Recording resources, summary modal transitions, related talks, and individual speaker filters'];
+    return ['Recording resources, summary modal transitions, related talks, speaker filters, and native topic-tag navigation'];
   } finally {
     window.fetch = originalFetch;
     window.history.replaceState(null, '', originalURL);

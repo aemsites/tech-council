@@ -40,20 +40,22 @@ function bindCarouselEvents(block, ul, prevButton, nextButton) {
 
   prevButton.addEventListener('click', () => {
     const page = ul.clientWidth;
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
     if (ul.scrollLeft <= 0) {
-      ul.scrollTo({ left: ul.scrollWidth - ul.clientWidth, behavior: 'smooth' });
+      ul.scrollTo({ left: ul.scrollWidth - ul.clientWidth, behavior });
     } else {
-      ul.scrollBy({ left: -page, behavior: 'smooth' });
+      ul.scrollBy({ left: -page, behavior });
     }
   });
 
   nextButton.addEventListener('click', () => {
     const page = ul.clientWidth;
     const maxScrollLeft = ul.scrollWidth - ul.clientWidth - 1;
+    const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
     if (ul.scrollLeft >= maxScrollLeft) {
-      ul.scrollTo({ left: 0, behavior: 'smooth' });
+      ul.scrollTo({ left: 0, behavior });
     } else {
-      ul.scrollBy({ left: page, behavior: 'smooth' });
+      ul.scrollBy({ left: page, behavior });
     }
   });
 

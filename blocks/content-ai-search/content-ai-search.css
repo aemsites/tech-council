@@ -408,6 +408,13 @@
   background: #f4f6fa;
 }
 
+@media (width >= 900px) {
+  .content-ai-search-ai-panel {
+    min-height: 0;
+    padding: var(--tc-space-300);
+  }
+}
+
 .content-ai-search-status {
   margin: 0 0 24px;
   color: var(--text-muted);

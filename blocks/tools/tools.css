@@ -289,13 +289,13 @@ a.tools-card-inner:focus-visible .tools-title {
 }
 
 .tools-card-type[data-type="agent"] {
-  color: hsl(200deg 70% 42%);
+  color: hsl(200deg 70% 34%);
   background: hsl(200deg 80% 95%);
   border-color: hsl(200deg 70% 88%);
 }
 
 .tools-card-type[data-type="app"] {
-  color: hsl(165deg 60% 34%);
+  color: hsl(165deg 60% 27%);
   background: hsl(165deg 60% 94%);
   border-color: hsl(165deg 55% 85%);
 }

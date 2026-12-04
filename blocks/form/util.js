@@ -88,6 +88,24 @@ export function getHTMLRenderType(fd) {
   return fd?.fieldType?.replace('-input', '') ?? 'text';
 }
 
+export function getPersonalAutocomplete(fd = {}) {
+  const type = getHTMLRenderType(fd);
+  if (!['text', 'email'].includes(type)) return undefined;
+  const name = (fd.name || '').toLowerCase().replace(/[-_\s]/g, '');
+  return {
+    firstname: 'given-name',
+    givenname: 'given-name',
+    lastname: 'family-name',
+    familyname: 'family-name',
+    fullname: 'name',
+    leadfullname: 'name',
+    name: 'name',
+    email: 'email',
+    emailaddress: 'email',
+    leademail: 'email',
+  }[name];
+}
+
 export function createFieldWrapper(fd, tagName = 'div', labelFn = createLabel) {
   const fieldWrapper = document.createElement(tagName);
   const nameStyle = fd.name ? ` field-${toClassName(fd.name)}` : '';

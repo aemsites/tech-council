@@ -125,7 +125,7 @@ async function loadSourcePages(items, text = '') {
       return buildSourcePages(payload.data);
     }).catch(() => {
       sourcePagesPromise = null;
-      return new Map();
+      return undefined;
     });
   }
   return sourcePagesPromise;
@@ -148,6 +148,12 @@ function pageUrl(value, sourcePages) {
       mapped.searchParams.set('t', String(time));
     }
     return mapped.href;
+  }
+  if (sourcePages && sourceKey(url).startsWith('/recordings?talk=')) {
+    const fallback = new URL('/recordings', TECH_COUNCIL_ORIGIN);
+    const title = new URL(url).searchParams.get('talk').trim();
+    fallback.searchParams.set('q', title.replace(/^Tech Talks:\s*/i, '') || title);
+    return fallback.href;
   }
   return /\/fragments(?:\/|\.html?$|$)/i.test(path) ? '' : url;
 }
@@ -275,7 +281,10 @@ function normalizeResult(item, sourcePages, query = '') {
   const url = pageUrl(source, sourcePages);
   if (!url) return null;
   const parsed = new URL(url);
-  const time = getRecordingTime(parsed)
+  const requestedTalk = sourceKey(source).startsWith('/recordings?talk=')
+    ? new URL(safeUrl(source)).searchParams.get('talk') : '';
+  const librarySearch = !!requestedTalk && !parsed.searchParams.has('talk');
+  const time = librarySearch ? null : getRecordingTime(parsed)
     ?? parseRecordingTime(data.startSeconds)
     ?? parseRecordingTime(meta.startSeconds);
   if (time !== null && sourceKey(url).startsWith('/recordings?talk=')) {
@@ -287,9 +296,10 @@ function normalizeResult(item, sourcePages, query = '') {
   label = (label || parsed.hostname).replace(/[-_]/g, ' ');
   label = label.charAt(0).toUpperCase() + label.slice(1);
   const page = sourcePage(source, sourcePages);
-  const recording = sourceKey(url).startsWith('/recordings?talk=');
+  const recording = !!requestedTalk || sourceKey(url).startsWith('/recordings?talk=');
   const talkTitle = recording ? parsed.searchParams.get('talk') : '';
-  const title = page?.title || talkTitle || meta.title || data.title || label;
+  const title = librarySearch ? `Search recordings: ${requestedTalk}`
+    : page?.title || talkTitle || meta.title || data.title || label;
   const genericDescription = recording && metadataText(meta.title).toLowerCase() === 'recordings';
   const authoredDescription = page?.description
     || (!genericDescription ? metadataText(meta.description) : '');
@@ -301,6 +311,7 @@ function normalizeResult(item, sourcePages, query = '') {
   );
   let description = Array.from(preview.querySelectorAll('p, li'), (node) => node.textContent)
     .join(' ').replace(/\s+/g, ' ').trim();
+  if (librarySearch) description = 'Open the recordings library to find this topic.';
   if (genericDescription && description === metadataText(meta.description)) description = '';
   const speakers = metadataText(page?.speaker || meta.speaker).split(/[,;]/)
     .map((speaker) => speaker.trim()).filter(Boolean);
@@ -317,6 +328,7 @@ function normalizeResult(item, sourcePages, query = '') {
     description: authoredDescription ? description : searchExcerpt(description.replace(/[#*_`]/g, ''), query),
     image: safeUrl(meta.image || meta.meta?.image),
     type: page?.type || type,
+    librarySearch,
     speakers,
     category: page?.category ?? metadataText(meta.category ?? meta.tag),
     tags: page?.tags ?? getRecordingTags({ tags: meta.tags }),
@@ -367,7 +379,8 @@ function sourceCard(result, number) {
   if (result.speakers.length) {
     body.append(element('span', 'source-context', result.speakers.join(', ')));
   }
-  const type = { recording: 'Recording', event: 'Event', page: 'Page' }[result.type] || 'Page';
+  const type = result.librarySearch ? 'Recording search'
+    : { recording: 'Recording', event: 'Event', page: 'Page' }[result.type] || 'Page';
   const meta = element('span', 'source-meta', type);
   if (result.startSeconds !== null) {
     meta.append(' ', element('span', 'source-time', `At ${formatRecordingTime(result.startSeconds)}`));

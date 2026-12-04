@@ -3,7 +3,7 @@ import decorateTools from '../blocks/tools/tools.js';
 import decorateRecordings from '../blocks/recordings/recordings.js';
 import decorateCommunities from '../blocks/communities-card-list/communities-card-list.js';
 import decorateHeading from '../blocks/section-heading/section-heading.js';
-import { createForm, generateFormRendition } from '../blocks/form/form.js';
+import { createForm, generateFormRendition, ensureFormPageHeading } from '../blocks/form/form.js';
 import { handleSubmit } from '../blocks/form/submit.js';
 import { loadCSS } from '../scripts/aem.js';
 
@@ -13,6 +13,16 @@ import { loadCSS } from '../scripts/aem.js';
 export default async function testUXReview() {
   const assert = (condition, message) => {
     if (!condition) throw new Error(message);
+  };
+  const contrast = (foreground, background) => {
+    const luminance = (color) => color.match(/[\d.]+/g).slice(0, 3)
+      .map(Number).map((value) => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      })
+      .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index], 0);
+    const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+    return (values[0] + 0.05) / (values[1] + 0.05);
   };
   const wait = (ms = 0) => new Promise((resolve) => { setTimeout(resolve, ms); });
   const originalFetch = window.fetch;
@@ -71,6 +81,7 @@ export default async function testUXReview() {
         data: [
           { title: 'Review App', description: 'Fixture resource', type: 'App' },
           { title: 'Review Skill', description: 'Fixture skill', type: 'Skill' },
+          { title: 'Review Agent', description: 'Fixture agent', type: 'Agent' },
         ],
       });
     }
@@ -149,8 +160,9 @@ export default async function testUXReview() {
     const definition = {
       action: '/tests/ux-submit',
       items: [
-        field('ux-firstname', 'text', { required: true, description: '<em>Authored help</em>' }),
-        field('ux-email', 'email', { required: true }),
+        field('ux-firstname', 'text', { name: 'firstName', required: true, description: '<em>Authored help</em>' }),
+        field('ux-lastname', 'text', { name: 'lastName' }),
+        field('ux-email', 'email', { name: 'email', required: true }),
         field('ux-choice', 'radio-group', {
           required: true, enum: ['one', 'two'], properties: {},
         }),
@@ -170,8 +182,76 @@ export default async function testUXReview() {
     formHost.append(formContainer);
     formContainer.append(formBlock);
     formBlock.append(form);
+    if (window.innerWidth >= 900) {
+      assert(parseFloat(getComputedStyle(formContainer).paddingTop) === 24, 'Direct flat-form fixtures receive compact desktop padding');
+    }
+    const sourceRow = document.createElement('div');
+    const sourceCell = document.createElement('div');
+    const sourceParagraph = document.createElement('p');
+    sourceRow.append(sourceCell);
+    sourceCell.append(sourceParagraph);
+    sourceParagraph.append(form);
+    formBlock.append(sourceRow);
+    if (window.innerWidth >= 900) {
+      assert(parseFloat(getComputedStyle(formContainer).paddingTop) === 24, 'Real authored nested forms receive compact desktop padding');
+    }
+    const headingFixture = document.createElement('main');
+    const savedTitle = document.title;
+    document.body.append(headingFixture);
+    try {
+      headingFixture.innerHTML = '<div class="form-wrapper"><div class="form"><div><div><p></p></div></div></div></div>';
+      const headingForm = document.createElement('form');
+      await generateFormRendition({ items: [field('ux-heading-field')] }, headingForm, 'ux-heading');
+      headingFixture.querySelector('p').append(headingForm);
+      const headingBlock = headingFixture.querySelector('.form');
+      document.title = 'Feedback | Tech Council';
+      ensureFormPageHeading(headingBlock, headingForm);
+      const formTitle = headingFixture.querySelector('h1');
+      const titleBounds = formTitle?.getBoundingClientRect();
+      assert(formTitle?.textContent === 'Feedback' && titleBounds.width > 2 && titleBounds.height > 2, 'Anonymous nested forms gain a visible authored page title');
+      ensureFormPageHeading(headingBlock, headingForm);
+      assert(headingFixture.querySelectorAll('h1').length === 1, 'Visible form titles are not duplicated');
+      formTitle.className = 'visually-hidden';
+      document.title = 'Add a Tool | Tech Council';
+      ensureFormPageHeading(headingBlock, headingForm);
+      assert(formTitle.textContent === 'Add a Tool' && !formTitle.classList.contains('visually-hidden'), 'Generated hidden titles are reused as visible form titles');
+      formTitle.remove();
+      const heroTitle = document.createElement('h2');
+      heroTitle.textContent = 'Existing speaker or proposal title';
+      headingFixture.prepend(heroTitle);
+      ensureFormPageHeading(headingBlock, headingForm);
+      assert(!headingFixture.querySelector('h1'), 'Forms with an existing visible hero title keep it without a duplicate');
+      heroTitle.remove();
+      const speakerHero = document.createElement('div');
+      speakerHero.className = 'hero-quote';
+      speakerHero.innerHTML = '<p class="hero-quote-quotation">Lead the Conversation</p>';
+      headingFixture.prepend(speakerHero);
+      ensureFormPageHeading(headingBlock, headingForm);
+      assert(!headingFixture.querySelector('h1'), 'Speaker hero quotations do not acquire a redundant form-panel title');
+      const hiddenTitle = document.createElement('h1');
+      hiddenTitle.className = 'visually-hidden';
+      hiddenTitle.textContent = 'Call For Speaker';
+      headingFixture.prepend(hiddenTitle);
+      ensureFormPageHeading(headingBlock, headingForm);
+      assert(hiddenTitle.classList.contains('visually-hidden') && !headingFixture.querySelector('.form-page-title'), 'Speaker hero context preserves the existing hidden page H1 without exposing a duplicate title');
+    } finally {
+      headingFixture.remove();
+      document.title = savedTitle;
+    }
     const first = form.querySelector('#ux-firstname');
     const email = form.querySelector('#ux-email');
+    const last = form.querySelector('#ux-lastname');
+    assert(first.autocomplete === 'given-name' && last.autocomplete === 'family-name', 'Personal name fields expose semantic autocomplete');
+    assert(email.autocomplete === 'email', 'Personal email exposes semantic autocomplete');
+    const firstBounds = first.getBoundingClientRect();
+    const lastBounds = last.getBoundingClientRect();
+    if (window.innerWidth >= 900) {
+      assert(Math.abs(firstBounds.top - lastBounds.top) < 1, 'Desktop personal names share a row');
+      assert(firstBounds.height >= 44 && lastBounds.height >= 44, 'Compact form controls retain accessible hit areas');
+      assert(parseFloat(getComputedStyle(form).rowGap) <= 16, 'Desktop flat forms use compact field spacing');
+    } else {
+      assert(lastBounds.top > firstBounds.bottom, 'Mobile personal names remain stacked');
+    }
     const button = form.querySelector('button');
     const radios = [...form.querySelectorAll('input[type="radio"]')];
     const checks = [...form.querySelectorAll('input[type="checkbox"]')];
@@ -217,7 +297,18 @@ export default async function testUXReview() {
     });
     const constrained = document.createElement('form');
     await generateFormRendition({
-      items: [field('ux-constrained', 'email', { pattern: '.+@example\\.com' })],
+      items: [
+        field('ux-constrained', 'email', { pattern: '.+@example\\.com' }),
+        field('firstName', 'text', { autoComplete: 'off', properties: { colspan: 8 } }),
+        field('lastName'),
+        field('fullName'),
+        field('leadFullName'),
+        field('leadEmail', 'email'),
+        field('ux-lead-override', 'email', { name: 'leadEmail', autoComplete: 'off' }),
+        field('search', 'search'),
+        field('topic'),
+        field('commitment', 'checkbox', { enum: ['yes'], label: { value: 'I can commit to this proposal.' } }),
+      ],
     }, constrained, 'ux-constraints');
     fixture.append(constrained);
     const constrainedEmail = constrained.querySelector('input');
@@ -225,6 +316,22 @@ export default async function testUXReview() {
     assert(constrainedEmail.validity.patternMismatch, 'An explicit authored email pattern is preserved');
     constrainedEmail.value = 'person@example.com';
     assert(constrainedEmail.validity.valid, 'Email matching the authored constraint is valid');
+    assert(constrained.querySelector('[name="firstName"]').autocomplete === 'off', 'Explicit authored autocomplete is retained');
+    assert(constrained.querySelector('[name="fullName"]').autocomplete === 'name', 'Full names expose name autocomplete');
+    assert(constrained.querySelector('[name="leadFullName"]').autocomplete === 'name', 'Known proposal lead names expose name autocomplete');
+    assert(constrained.querySelector('[name="leadEmail"]').autocomplete === 'email', 'Known proposal lead emails expose email autocomplete');
+    assert(constrained.querySelector('#ux-lead-override').autocomplete === 'off', 'Proposal lead autocomplete honors explicit authored choices');
+    assert(constrained.querySelector('[name="search"]').autocomplete === 'off', 'Search autocomplete stays disabled');
+    assert(constrained.querySelector('[name="topic"]').autocomplete === 'off', 'Other text fields do not acquire personal autocomplete');
+    assert(!constrained.querySelector('.personal-name-pair'), 'Authored column widths prevent automatic name pairing');
+    const commitment = constrained.querySelector('[data-id="commitment"] label');
+    formBlock.append(constrained);
+    assert(contrast(getComputedStyle(commitment).color, getComputedStyle(formContainer).backgroundColor) >= 4.5, 'Commitment text meets normal-text AA contrast');
+    const panelForm = document.createElement('form');
+    await generateFormRendition({
+      items: [field('ux-panel', 'panel', { items: [field('firstName'), field('lastName')] })],
+    }, panelForm, 'ux-panel');
+    assert(!panelForm.classList.contains('desktop-compact') && !panelForm.querySelector('.personal-name-pair'), 'Panel layouts are excluded from flat-form density changes');
     const pending = submit();
     await wait();
     assert(form.getAttribute('aria-busy') === 'true' && button.disabled, 'Valid requests expose busy state and disable submit');
@@ -232,7 +339,7 @@ export default async function testUXReview() {
     assert(formContainer.querySelector('.pending-message[role="status"]'), 'Pending feedback has a live status outside the busy form');
     await submit();
     assert(postCount === 1, 'Repeated pending submission does not send duplicate requests');
-    assert(lastPayload.data['ux-email'] === email.value, 'Request payload retains entered field values');
+    assert(lastPayload.data.email === email.value, 'Request payload retains entered field values');
     resolvePost(new Response('Fixture unavailable', { status: 503 }));
     await pending;
     const failure = form.querySelector('.error-message');
@@ -314,6 +421,14 @@ export default async function testUXReview() {
         - communityWrapper.getBoundingClientRect().top) <= 1,
       'Widget heading and body remain joined without a gap',
     );
+    if (window.innerWidth >= 900) {
+      widgetMarker.classList.remove('doc-search-container');
+      if (!main.querySelector(':scope > .doc-search-container')) {
+        assert(parseFloat(getComputedStyle(headingWrapper.firstElementChild).marginTop) >= 32, 'Directory headings have breathing room after preceding content');
+      }
+      widgetMarker.classList.add('doc-search-container');
+      assert(getComputedStyle(headingWrapper.firstElementChild).marginTop === '0px', 'Homepage headings retain attached panel spacing');
+    }
     const searchPanel = document.createElement('div');
     searchPanel.className = 'content-ai-search-ai-panel';
     searchPanel.innerHTML = '<div class="content-ai-search-answer-text">Readable fixture answer.</div>';
@@ -336,6 +451,8 @@ export default async function testUXReview() {
     assert(tools.querySelector('.tools-search').value === 'Review', 'Resources search restores from the URL');
     assert(tools.querySelector('[data-value="app"]').getAttribute('aria-pressed') === 'true', 'Resources type restores from the URL');
     assert(tools.querySelectorAll('.tools-card').length === 1, 'Restored resource filters constrain results');
+    const appBadge = tools.querySelector('.tools-card-type[data-type="app"]');
+    assert(contrast(getComputedStyle(appBadge).color, getComputedStyle(appBadge).backgroundColor) >= 4.5, 'App badge meets normal-text AA contrast');
     const toolStyle = getComputedStyle(tools.querySelector('.tools-card-inner'));
     assert(toolStyle.borderTopWidth === '1px' && toolStyle.borderRadius === '10px', 'Resource cards share the site boundary and radius');
     const lastTool = tools.querySelector('.tools-card');
@@ -365,7 +482,9 @@ export default async function testUXReview() {
     const resetURL = new URL(window.location.href);
     assert(!resetURL.searchParams.has('q') && !resetURL.searchParams.has('type'), 'Default resource filters remove owned query parameters');
     assert(resetURL.searchParams.get('keep') === 'yes' && resetURL.hash === '#fixture', 'Resource updates preserve unrelated query and hash');
-    assert(tools.querySelector('[role="status"]').textContent === '2 tools found.', 'Results count is announced');
+    assert(tools.querySelector('[role="status"]').textContent === '3 tools found.', 'Results count is announced');
+    const agentBadge = tools.querySelector('.tools-card-type[data-type="agent"]');
+    assert(contrast(getComputedStyle(agentBadge).color, getComputedStyle(agentBadge).backgroundColor) >= 4.5, 'Agent badge meets normal-text AA contrast');
     window.history.replaceState(null, '', '/resources?type=invalid');
     await renderTools();
     assert(tools.querySelector('[data-value="all"]').getAttribute('aria-pressed') === 'true', 'Invalid resource types safely restore All');
@@ -375,6 +494,12 @@ export default async function testUXReview() {
     recordings.className = 'recordings block';
     fixture.append(recordings);
     await decorateRecordings(recordings);
+    const listingHeading = recordings.querySelector('.recordings-page-title');
+    assert(listingHeading?.textContent === 'Recordings', 'Listing has a visible page heading');
+    assert(getComputedStyle(listingHeading).position !== 'absolute' && listingHeading.getBoundingClientRect().height > 30, 'Listing heading participates in visible layout');
+    assert(main.querySelectorAll('h1').length === 1, 'Listing preserves one page H1');
+    assert(recordings.querySelector('.recordings-overview .recordings-status')
+      && recordings.querySelector('.recordings-overview .recordings-learning-link'), 'Result count and learning paths are grouped above the list');
     assert(recordings.querySelector('.recordings-title')?.tagName === 'H2', 'Listing cards use H2 beneath the page H1');
     assert(fixture.scrollWidth <= fixture.clientWidth + 1, 'Visual fixtures do not create horizontal overflow');
     return [
