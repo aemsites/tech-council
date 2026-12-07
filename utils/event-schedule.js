@@ -52,8 +52,27 @@ function asUTC(parts) {
   return Date.UTC(parts[0], parts[1] - 1, parts[2], ...parts.slice(3));
 }
 
-export function parseEventInstant(value, zone = '') {
+function normalizeEventDateTime(value) {
   const text = eventField(value);
+  if (/^\d+(?:\.\d+)?$/.test(text)) {
+    const serial = Number(text);
+    if (serial < 1 || serial >= 2958466) return '';
+    // Excel serials describe authored wall time, not an absolute UTC instant.
+    const date = new Date(Math.round((serial - 25569) * 86400) * 1000);
+    const iso = date.toISOString();
+    return Number.isInteger(serial) ? iso.slice(0, 10) : iso.slice(0, -1);
+  }
+  const legacyDate = /^(\d{2})-(\d{2})-(\d{4})$/.exec(text);
+  if (legacyDate) return `${legacyDate[3]}-${legacyDate[2]}-${legacyDate[1]}`;
+  if (/^[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT$/.test(text)) {
+    const date = new Date(text);
+    return date.toUTCString() === text ? date.toISOString() : '';
+  }
+  return text;
+}
+
+export function parseEventInstant(value, zone = '') {
+  const text = normalizeEventDateTime(value);
   const explicit = OFFSET_DATE_TIME.exec(text);
   const parts = wallParts(explicit ? explicit[1] : text);
   if (!parts) return null;
@@ -78,7 +97,8 @@ export function parseEventInstant(value, zone = '') {
 }
 
 export function getEventSchedule(row) {
-  const raw = eventField(row.datetime);
+  const raw = normalizeEventDateTime(row.datetime);
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(raw);
   let zone = eventField(row.timezone);
   try {
     if (zone) new Intl.DateTimeFormat('en', { timeZone: zone }).format();
@@ -94,15 +114,18 @@ export function getEventSchedule(row) {
   }
   const invalidEnd = !!(rawEnd || duration)
     && (!end || Number.isNaN(end.getTime()) || !start || end <= start);
-  const parts = wallParts(raw.replace(OFFSET_DATE_TIME, '$1'));
+  const parts = wallParts(dateOnly ? `${raw}T00:00` : raw.replace(OFFSET_DATE_TIME, '$1'));
+  let issue = '';
+  if (invalidEnd) issue = 'The event end time needs confirmation.';
+  else if (!start) issue = 'The event time or time zone needs confirmation.';
   return {
     start,
     end: invalidEnd ? null : end,
     zone,
+    dateOnly,
     wallDate: parts ? new Date(asUTC(parts)) : null,
     calendarReady: !!start && !invalidEnd,
-    issue: invalidEnd ? 'The event end time needs confirmation.'
-      : (!start ? 'The event time or time zone needs confirmation.' : ''),
+    issue,
   };
 }
 

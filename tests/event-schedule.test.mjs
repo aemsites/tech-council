@@ -6,6 +6,34 @@ import {
 
 const origin = 'https://techcouncil.corp.adobe.com';
 
+test('sheet serial dates and GMT timestamps retain dated events without inventing time zones', () => {
+  const serial = getEventSchedule({ datetime: '46168.4791666667' });
+  assert.equal(serial.wallDate.toISOString(), '2026-05-26T11:30:00.000Z');
+  assert.equal(serial.start, null);
+  assert.equal(serial.calendarReady, false);
+  assert.equal(parseEventInstant(46168.4791666667, 'Asia/Kolkata').toISOString(), '2026-05-26T06:00:00.000Z');
+  [
+    'Tue, 01 Dec 2026 00:00:00 GMT',
+    'Tue, 09 Sep 2025 00:00:00 GMT',
+    'Tue, 01 Apr 2025 00:00:00 GMT',
+  ].forEach((datetime) => {
+    const schedule = getEventSchedule({ datetime });
+    assert.equal(schedule.start.toUTCString(), datetime);
+    assert.equal(schedule.calendarReady, true);
+  });
+  [46056, '46056', '2026-02-03', '03-02-2026'].forEach((datetime) => {
+    const schedule = getEventSchedule({ datetime, timezone: 'Asia/Kolkata' });
+    assert.equal(schedule.wallDate.toISOString(), '2026-02-03T00:00:00.000Z');
+    assert.equal(schedule.dateOnly, true);
+    assert.equal(schedule.start, null);
+    assert.equal(schedule.calendarReady, false);
+  });
+  [undefined, null, '', ' ', 0, '0', '0.0', 'invalid', '31-02-2026',
+    'Tue, 31 Feb 2026 00:00:00 GMT', '9999999999999999'].forEach((datetime) => {
+    assert.equal(eventState(getEventSchedule({ datetime })), 'unscheduled', String(datetime));
+  });
+});
+
 test('explicit offsets and IANA schedules resolve to absolute instants, not the viewer zone', () => {
   assert.equal(parseEventInstant('2026-12-03T11:30+05:30').toISOString(), '2026-12-03T06:00:00.000Z');
   assert.equal(parseEventInstant('2026-12-03T11:30:00.125Z').toISOString(), '2026-12-03T11:30:00.125Z');

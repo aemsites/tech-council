@@ -329,7 +329,8 @@ function buildEventCard(row, recordings) {
   }
 
   const dateStr = formatEventDate(row.parsedDate, displayZone);
-  let timeStr = formatEventTime(row.parsedDate, displayZone, !!row.schedule.start);
+  let timeStr = row.schedule.dateOnly ? ''
+    : formatEventTime(row.parsedDate, displayZone, !!row.schedule.start);
   if (row.schedule.end) {
     const endDay = formatEventDate(row.schedule.end);
     const endTime = formatEventTime(row.schedule.end, undefined, true);
@@ -349,9 +350,11 @@ function buildEventCard(row, recordings) {
     const timeNote = document.createElement('p');
     timeNote.className = 'events-card-time-note';
     const viewerZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    timeNote.textContent = row.schedule.start ? `Your time zone: ${viewerZone}`
-      : (row.schedule.zone ? 'Event time needs confirmation' : 'Time zone not provided');
-    body.append(timeNote);
+    if (row.schedule.start) timeNote.textContent = `Your time zone: ${viewerZone}`;
+    else if (!row.schedule.dateOnly) {
+      timeNote.textContent = row.schedule.zone ? 'Event time needs confirmation' : 'Time zone not provided';
+    }
+    if (timeNote.textContent) body.append(timeNote);
     if (row.state === 'started') {
       timeNote.textContent += '. End time not provided.';
     }

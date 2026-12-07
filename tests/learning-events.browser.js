@@ -260,6 +260,23 @@ export default async function testLearningAndEvents() {
     const failedCard = [...failed.querySelectorAll('.events-card')]
       .find((card) => card.textContent.includes(unmatchedTitle));
     assert(new URL(failedCard.querySelector('.events-card-actions a').href).searchParams.get('talk') === unmatchedTitle, 'Catalog failure does not remove title-based recording links');
+    eventRows = [
+      { title: 'Excel date and time', dateTime: '46168.4791666667' },
+      { title: 'Excel date only', dateTime: '46357' },
+      { title: 'GMT date', dateTime: 'Tue, 01 Dec 2026 00:00:00 GMT' },
+      { title: 'Legacy date', dateTime: '09-09-2025' },
+      ...undatedEvents,
+    ];
+    const sheetDates = document.createElement('div');
+    sheetDates.className = 'events';
+    fixture.append(sheetDates);
+    await decorateEvents(sheetDates);
+    const sheetCards = [...sheetDates.querySelectorAll('.events-card')];
+    assert(sheetCards.length === 4, 'Real sheet date formats render while empty and invalid dates stay hidden');
+    const dateOnly = sheetCards.find((card) => card.textContent.includes('Excel date only'));
+    assert(!dateOnly.querySelector('.events-card-time-note'), 'Date-only cards omit missing-time labels');
+    assert(!dateOnly.querySelector('.events-card-date').textContent.includes(':'), 'Date-only cards show only the authored date');
+    assert(!dateOnly.querySelector('.events-calendar'), 'Date-only cards have no timed calendar export');
     eventRows = undatedEvents;
     const undatedOnly = document.createElement('div');
     undatedOnly.className = 'events';
