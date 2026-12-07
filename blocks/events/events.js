@@ -124,14 +124,9 @@ function filterAndSortEvents(data) {
     .filter((e) => e.state === 'past')
     .sort((a, b) => b.parsedDate - a.parsedDate);
 
-  const noDates = parsed.filter((e) => !e.parsedDate);
-
   const result = upcoming.slice(0, maxEvents);
   if (result.length < maxEvents) {
     result.push(...past.slice(0, maxEvents - result.length));
-  }
-  if (result.length < maxEvents) {
-    result.push(...noDates.slice(0, maxEvents - result.length));
   }
   return { events: result, hasUpcoming: upcoming.length > 0 };
 }
@@ -303,7 +298,6 @@ function buildEventCard(row, recordings) {
     started: 'Started today',
     past: 'Past',
     unconfirmed: 'Time unconfirmed',
-    unscheduled: 'Date to be confirmed',
   };
   badge.textContent = badges[row.state] || formatRelativeBadge(row.parsedDate);
 
@@ -484,7 +478,9 @@ export default async function decorate(block) {
     fetchEventsData(),
   ]);
 
-  if (data.length === 0) {
+  const { events, hasUpcoming } = filterAndSortEvents(data);
+
+  if (events.length === 0) {
     block.textContent = '';
     const empty = document.createElement('p');
     empty.className = 'events-empty';
@@ -492,8 +488,6 @@ export default async function decorate(block) {
     block.append(empty);
     return;
   }
-
-  const { events, hasUpcoming } = filterAndSortEvents(data);
 
   const cards = events.map((row) => buildEventCard(row, []));
 

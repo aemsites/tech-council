@@ -30,7 +30,15 @@ export default async function testLearningAndEvents() {
   let pendingCatalog;
   let releaseCatalog;
   const recentStart = new Date(Date.now() - 60000).toISOString();
-  const eventRows = [
+  const undatedEvents = [
+    { title: 'Date still to be confirmed', dateTime: 'invalid' },
+    { title: 'Missing event date' },
+    { title: 'Blank event date', dateTime: '  ' },
+    { title: 'Zero event date', dateTime: 0 },
+    { title: 'Null event date', dateTime: null },
+    { title: 'String zero event date', dateTime: '0' },
+  ];
+  let eventRows = [
     {
       title: 'Confirmed future event',
       dateTime: '2099-01-21T11:30',
@@ -55,7 +63,7 @@ export default async function testLearningAndEvents() {
       durationMinutes: 60,
       meetingLink: 'https://example.com/live',
     },
-    { title: 'Date still to be confirmed', dateTime: 'invalid' },
+    ...undatedEvents,
   ];
   window.fetch = async (input, options) => {
     const url = new URL(input, window.location.origin);
@@ -183,7 +191,6 @@ export default async function testLearningAndEvents() {
     const legacy = cards.find((card) => card.textContent.includes('Legacy wall time'));
     const past = cards.find((card) => card.textContent.includes(rows[0].title));
     const noEnd = cards.find((card) => card.textContent.includes('Future without duration'));
-    const unscheduled = cards.find((card) => card.textContent.includes('Date still to be confirmed'));
     assert(confirmed.querySelector('a[href="https://example.com/register"]'), 'Registration opens only the authored service');
     assert(confirmed.textContent.includes('Your time zone:'), 'Confirmed schedules identify the viewer zone');
     const calendar = confirmed.querySelector('details');
@@ -210,9 +217,12 @@ export default async function testLearningAndEvents() {
       assert(new URL(watch.href).searchParams.get('talk') === title, 'A passed start time gets a recording link even on the same day');
       assert(card.querySelector('a[href^="https://example.com/"]'), 'Started events retain meeting access');
     });
-    assert(![confirmed, legacy, noEnd, unscheduled]
+    assert(![confirmed, legacy, noEnd]
       .some((card) => card.textContent.includes('Watch recording')), 'Future and undated events have no premature recording link');
-    assert(unscheduled.textContent.includes('Date to be confirmed'), 'An invalid date is not labeled as a past event');
+    assert(undatedEvents.every((row) => !cards
+      .some((card) => card.textContent.includes(row.title))), 'Missing, blank, zero and invalid dates are omitted from event cards');
+    assert(cards.length === eventRows.length - undatedEvents.length, 'All dated events remain visible');
+    assert(!events.textContent.includes('Date to be confirmed'), 'Undated events have no placeholder badge');
     const secondSlide = events.querySelectorAll('.events-carousel-slide')[1];
     assert(secondSlide.inert, 'New actions retain carousel focus isolation');
     pendingCatalog = new Promise((resolve) => { releaseCatalog = resolve; });
@@ -250,6 +260,13 @@ export default async function testLearningAndEvents() {
     const failedCard = [...failed.querySelectorAll('.events-card')]
       .find((card) => card.textContent.includes(unmatchedTitle));
     assert(new URL(failedCard.querySelector('.events-card-actions a').href).searchParams.get('talk') === unmatchedTitle, 'Catalog failure does not remove title-based recording links');
+    eventRows = undatedEvents;
+    const undatedOnly = document.createElement('div');
+    undatedOnly.className = 'events';
+    fixture.append(undatedOnly);
+    await decorateEvents(undatedOnly);
+    assert(undatedOnly.querySelector('.events-empty'), 'An undated-only feed shows the normal empty state');
+    assert(!undatedOnly.querySelector('.events-card, .events-carousel-wrapper, .events-no-upcoming-banner'), 'An undated-only feed has no empty carousel or misleading catch-up banner');
     return ['Topic collections, unordered browsing, legacy routes, recovery and talk context; event registration, timezone safety, calendar actions and catch-up links'];
   } finally {
     releaseCatalog?.(Response.json({ data: [] }));
