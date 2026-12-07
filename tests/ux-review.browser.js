@@ -499,7 +499,7 @@ export default async function testUXReview() {
     assert(getComputedStyle(listingHeading).position !== 'absolute' && listingHeading.getBoundingClientRect().height > 30, 'Listing heading participates in visible layout');
     assert(main.querySelectorAll('h1').length === 1, 'Listing preserves one page H1');
     assert(recordings.querySelector('.recordings-overview .recordings-status')
-      && recordings.querySelector('.recordings-overview .recordings-learning-link'), 'Result count and learning paths are grouped above the list');
+      && recordings.querySelector('.recordings-overview .recordings-learning-link'), 'Result count and talk collections are grouped above the list');
     assert(recordings.querySelector('.recordings-title')?.tagName === 'H2', 'Listing cards use H2 beneath the page H1');
     assert(fixture.scrollWidth <= fixture.clientWidth + 1, 'Visual fixtures do not create horizontal overflow');
     return [

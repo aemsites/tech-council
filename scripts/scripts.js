@@ -163,7 +163,7 @@ function buildAutoBlocks(main) {
       && !main.querySelector('.learning-paths')) {
       const paths = buildBlock('learning-paths', '');
       paths.classList.add('compact');
-      const heading = buildBlock('section-heading', 'Learning paths');
+      const heading = buildBlock('section-heading', 'Talk collections');
       const events = main.querySelector('.events');
       if (events?.parentElement?.parentElement === main) events.after(heading, paths);
       else {

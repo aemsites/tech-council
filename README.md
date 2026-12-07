@@ -141,23 +141,21 @@ Agent Skills directory.
 
 ## Local development
 
-### Curated learning paths
+### Curated talk collections
 
-The homepage automatically shows learning paths alongside the existing content
-sections. The recordings library links to `/recordings?view=paths`; an individual
-path uses `/recordings?path=mcp-in-practice`. Talk links retain their path context
-and provide completion controls and navigation to the next talk.
+The homepage automatically shows collections of related talks alongside the existing
+content sections. The recordings library links to `/recordings?view=collections`;
+an individual collection uses `/recordings?collection=mcp-in-practice`. Talk links
+retain their collection context and link back to the collection. Talks can be
+browsed in any order, without completion controls or progress tracking.
+Existing `view=paths` and `path` links remain supported.
 
-Edit the ordered curricula and related resource names in `utils/learning-paths.js`.
-Each step resolves to an exact recording title after case/whitespace normalization;
+Edit the topic groupings and related resource names in `utils/learning-paths.js`.
+Each talk resolves to an exact recording title after case/whitespace normalization;
 missing talks stay visible as unavailable rather than being replaced by guesses.
-Keep path and step IDs stable to preserve completion history. Resource names link
+Keep collection IDs stable to preserve existing links. Resource names link
 to the existing resource search, and speaker names link to the recordings filter.
 
-Completion is explicitly marked by the viewer, not inferred from video playback.
-It is saved in this browser's local storage, not to an account or across devices.
-If storage is unavailable, the UI explains that changes last on the current page
-only. Viewers can unmark talks or reset an individual path.
 
 ### Event participation and calendars
 

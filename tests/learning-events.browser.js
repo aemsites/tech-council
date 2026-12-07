@@ -19,20 +19,17 @@ export default async function testLearningAndEvents() {
   fixture.className = 'section';
   document.querySelector('main').append(fixture);
   const prefix = 'tech-council:learning-path:v1:';
-  const saved = LEARNING_PATHS.map((path) => {
-    const key = `${prefix}${path.id}`;
-    return [key, localStorage.getItem(key)];
-  });
-  saved.forEach(([key]) => localStorage.removeItem(key));
+  const unmatchedTitle = 'SentriQ - Semantic Evaluation for Nuanced conText, Regional Intelligence & Quality';
   const rows = LEARNING_PATHS.flatMap((path) => path.steps.map((step) => ({
     title: step.title,
     speaker: 'Preview speaker, Second preview speaker',
     date: '2026-01-21',
     recordinglink: 'https://example.com/recording',
     presentationlink: 'https://example.com/slides',
-  })));
+  }))).filter((row) => row.title !== unmatchedTitle);
   let pendingCatalog;
   let releaseCatalog;
+  const recentStart = new Date(Date.now() - 60000).toISOString();
   const eventRows = [
     {
       title: 'Confirmed future event',
@@ -45,11 +42,19 @@ export default async function testLearningAndEvents() {
     {
       title: 'Legacy wall time',
       dateTime: '2099-01-22T11:30',
-      registrationLink: 'javascript:alert(1)',
+      registrationLink: ['javascript', 'alert(1)'].join(':'),
       meetingLink: 'https://example.com/legacy-join',
     },
     { title: 'Future without duration', dateTime: '2099-01-23T11:30Z' },
     { title: rows[0].title, dateTime: '2026-01-01T11:30' },
+    { title: unmatchedTitle, dateTime: '2026-01-02T11:30Z' },
+    { title: 'Already started today', dateTime: recentStart, meetingLink: 'https://example.com/started' },
+    {
+      title: 'Currently live',
+      dateTime: recentStart,
+      durationMinutes: 60,
+      meetingLink: 'https://example.com/live',
+    },
     { title: 'Date still to be confirmed', dateTime: 'invalid' },
   ];
   window.fetch = async (input, options) => {
@@ -66,11 +71,12 @@ export default async function testLearningAndEvents() {
     return originalFetch(input, options);
   };
   const route = (query) => {
-    history.replaceState(null, '', `/recordings?${new URLSearchParams(query)}`);
+    window.history.replaceState(null, '', `/recordings?${new URLSearchParams(query)}`);
   };
-  const learningBlock = async (data = rows) => {
+  const learningBlock = async (data = rows, compact = false) => {
     const block = document.createElement('div');
     block.className = 'learning-paths';
+    if (compact) block.classList.add('compact');
     block.learningPathsData = data;
     fixture.append(block);
     await decorateLearning(block);
@@ -80,50 +86,63 @@ export default async function testLearningAndEvents() {
     await Promise.all(['learning-paths', 'recordings', 'events']
       .map((name) => loadCSS(`/blocks/${name}/${name}.css`)));
     const path = LEARNING_PATHS[0];
-    route({ path: path.id });
-    let block = await learningBlock();
-    assert(block.querySelectorAll('.learning-paths-step').length === 3, 'A path keeps its ordered curriculum');
-    assert(getComputedStyle(block.querySelector('.learning-paths-reset')).display === 'none', 'Reset is hidden until progress exists');
-    assert(block.querySelector('.learning-paths-speaker a').search.includes('speaker='), 'Speaker names link to their talks');
-    block.querySelector('input').click();
-    assert(block.querySelector('.learning-paths-count').textContent === '1 of 3 talks complete', 'Marking complete updates the count');
+    route({ view: 'collections' });
+    let block = await learningBlock(rows, true);
+    assert(block.querySelectorAll('.learning-paths-card').length === 3, 'Homepage shows topic collections');
+    assert(block.textContent.includes('in any order'), 'Homepage explains independent browsing');
+    assert(!/complete|continue path|learning path/i.test(block.textContent), 'Homepage has no curriculum or progress language');
+    assert(new URL(block.querySelector('.learning-paths-card-action').href).searchParams.get('collection') === path.id, 'Homepage opens a collection route');
     block.remove();
     block = await learningBlock();
-    assert(block.querySelector('input').checked, 'Completion survives a fresh render');
-    const next = new URL(block.querySelector('.learning-paths-continue').href);
-    assert(next.searchParams.get('talk') === path.steps[1].title, 'Continue opens the first incomplete talk');
-    block.querySelector('.learning-paths-reset').click();
-    assert(!block.querySelector('input').checked, 'Reset clears the path');
-    assert(document.activeElement === block.querySelector('input'), 'Reset preserves a useful keyboard focus target');
+    assert(block.querySelector('h1, h2').textContent === 'Talk collections', 'Collection catalog uses the new framing');
     block.remove();
 
-    route({ path: path.id, talk: path.steps[0].title });
+    route({ collection: path.id });
+    block = await learningBlock();
+    assert(block.querySelectorAll('.learning-paths-step').length === 3, 'A collection keeps its related talks');
+    assert(block.querySelector('.learning-paths-steps').tagName === 'UL', 'Talks are not a numbered curriculum');
+    assert(!block.querySelector('input, progress, .learning-paths-step-number, .learning-paths-continue'), 'Collections have no completion or sequential navigation');
+    assert(block.querySelector('.learning-paths-speaker a').search.includes('speaker='), 'Speaker names link to their talks');
+    const chosen = new URL(block.querySelectorAll('.learning-paths-step-title a')[2].href);
+    assert(chosen.searchParams.get('talk') === path.steps[2].title, 'Any talk can be opened directly');
+    assert(chosen.searchParams.get('collection') === path.id, 'Talk links retain collection context');
+    assert(block.querySelector('.learning-paths-tools a').search.includes('q='), 'Collections keep related resources');
+    block.remove();
+
+    route({ collection: path.id, talk: path.steps[0].title });
     const talk = document.createElement('div');
     talk.className = 'recordings';
     fixture.append(talk);
     await decorateRecordings(talk);
-    assert(talk.querySelector('.recordings-detail'), 'A talk route takes precedence over its path');
-    assert(talk.querySelector('.recordings-back').textContent.includes('learning path'), 'Talks return to the learning path');
+    assert(talk.querySelector('.recordings-detail'), 'A talk route takes precedence over its collection');
+    assert(talk.querySelector('.recordings-back').textContent.includes('collection'), 'Talks return to the collection');
     const context = talk.querySelector('.learning-paths-context');
-    context.querySelector('button').click();
-    assert(context.querySelector('button').getAttribute('aria-pressed') === 'true', 'Talk completion is explicit and reversible');
-    const nextTalk = new URL(context.querySelector('.learning-paths-next').href);
-    assert(nextTalk.searchParams.get('talk') === path.steps[1].title, 'Next talk follows the authored order');
-    assert(nextTalk.searchParams.get('path') === path.id, 'Next talk retains path context');
+    assert(!context.querySelector('button, .learning-paths-next'), 'Talk context has no completion or next-step controls');
+    assert(new URL(context.querySelector('.learning-paths-card-action').href).searchParams.get('collection') === path.id, 'Talk context links back to all related talks');
     talk.remove();
+
+    route({ path: path.id });
+    block = await learningBlock();
+    assert(block.querySelectorAll('.learning-paths-step').length === 3, 'Legacy path URLs open the same collection');
+    block.remove();
+    route({ path: path.id, talk: path.steps[0].title });
+    const legacyTalk = document.createElement('div');
+    legacyTalk.innerHTML = '<article class="recordings-detail"><a class="recordings-back">Back</a></article>';
+    await addLearningContext(legacyTalk, rows);
+    assert(legacyTalk.querySelector('.learning-paths-context'), 'Legacy talk URLs retain collection context');
 
     route({ path: 'missing-path' });
     block = await learningBlock();
-    assert(block.querySelector('.learning-paths-notice'), 'An unknown path explains the fallback');
-    assert(block.querySelectorAll('.learning-paths-card').length === 3, 'Unknown paths fall back to the real catalog');
+    assert(block.querySelector('.learning-paths-notice'), 'An unknown collection explains the fallback');
+    assert(block.querySelectorAll('.learning-paths-card').length === 3, 'Unknown collections fall back to the real catalog');
     block.remove();
     route({ path: path.id });
     block = await learningBlock([rows[0]]);
-    assert(block.querySelectorAll('input:disabled').length === 2, 'Missing talks stay visible but cannot be newly completed');
-    assert(block.querySelector('.learning-paths-continue').textContent === 'Review path', 'Completed available content is reviewed rather than presented as unfinished');
+    assert(block.querySelectorAll('.learning-paths-step-title a').length === 1, 'Only available talks have links');
+    assert(block.querySelectorAll('.learning-paths-step').length === 3, 'Unavailable talks remain visible');
     block.remove();
     block = await learningBlock([{ title: 'An unrelated recording' }]);
-    assert(getComputedStyle(block.querySelector('.learning-paths-continue')).display === 'none', 'A path without available talks has no broken Start link');
+    assert(!block.querySelector('.learning-paths-step-title a'), 'A collection without available talks has no broken talk links');
     block.remove();
 
     Storage.prototype.getItem = function blockedGet(key) {
@@ -135,15 +154,14 @@ export default async function testLearningAndEvents() {
       return originalSet.call(this, key, value);
     };
     block = await learningBlock();
-    block.querySelector('input').click();
-    assert(block.querySelector('.learning-paths-count').textContent === '1 of 3 talks complete', 'Unavailable storage does not prevent completion on this page');
-    assert(block.textContent.includes('Changes last on this page only'), 'Blocked storage has honest persistence messaging');
+    assert(block.querySelectorAll('.learning-paths-step').length === 3, 'Collections work without progress storage');
+    assert(!block.textContent.includes('Progress'), 'Collections do not expose old progress state');
     block.remove();
     Storage.prototype.getItem = originalGet;
     Storage.prototype.setItem = originalSet;
 
     block = await learningBlock([]);
-    assert(block.querySelector('button')?.textContent === 'Retry learning paths', 'Unavailable content offers recovery');
+    assert(block.querySelector('button')?.textContent === 'Retry talk collections', 'Unavailable content offers recovery');
     block.querySelector('button').click();
     await wait(100);
     assert(block.querySelectorAll('.learning-paths-step').length === 3, 'Retry reloads the catalog');
@@ -153,7 +171,7 @@ export default async function testLearningAndEvents() {
     unrelated.innerHTML = '<article class="recordings-detail"></article>';
     route({ path: path.id, talk: 'An unrelated talk' });
     await addLearningContext(unrelated, rows);
-    assert(!unrelated.querySelector('.learning-paths-context'), 'Unrelated talks never claim curriculum membership');
+    assert(!unrelated.querySelector('.learning-paths-context'), 'Unrelated talks never claim collection membership');
 
     const events = document.createElement('div');
     events.className = 'events';
@@ -181,6 +199,19 @@ export default async function testLearningAndEvents() {
     const recording = new URL(past.querySelector('.events-card-actions a').href);
     assert(recording.searchParams.get('talk') === rows[0].title, 'Past events resolve their exact recording');
     assert(past.querySelector('a[href="https://example.com/slides"]'), 'Past events expose available slides');
+    const unmatched = cards.find((card) => card.textContent.includes(unmatchedTitle));
+    const unmatchedLink = unmatched.querySelector('.events-card-actions a');
+    assert(new URL(unmatchedLink.href).searchParams.get('talk') === unmatchedTitle, 'Past events without a catalog match use their exact encoded title');
+    assert(unmatchedLink.textContent === 'Watch recording' && !unmatchedLink.target, 'Generated recording links open the internal talk page');
+    ['Already started today', 'Currently live'].forEach((title) => {
+      const card = cards.find((item) => item.textContent.includes(title));
+      const watch = [...card.querySelectorAll('.events-card-actions a')]
+        .find((link) => link.textContent === 'Watch recording');
+      assert(new URL(watch.href).searchParams.get('talk') === title, 'A passed start time gets a recording link even on the same day');
+      assert(card.querySelector('a[href^="https://example.com/"]'), 'Started events retain meeting access');
+    });
+    assert(![confirmed, legacy, noEnd, unscheduled]
+      .some((card) => card.textContent.includes('Watch recording')), 'Future and undated events have no premature recording link');
     assert(unscheduled.textContent.includes('Date to be confirmed'), 'An invalid date is not labeled as a past event');
     const secondSlide = events.querySelectorAll('.events-carousel-slide')[1];
     assert(secondSlide.inert, 'New actions retain carousel focus isolation');
@@ -196,7 +227,10 @@ export default async function testLearningAndEvents() {
     const catchUp = [...slow.querySelectorAll('.events-card')]
       .find((card) => card.textContent.includes(rows[0].title));
     const focused = catchUp.querySelector('.events-card-actions a');
-    slow.querySelector('.events-nav-next').click();
+    assert(new URL(focused.href).searchParams.get('talk') === rows[0].title, 'Past recording links exist before catalog discovery finishes');
+    const catchUpSlide = Number(catchUp.closest('.events-carousel-slide').dataset.slideIndex);
+    Array.from({ length: catchUpSlide })
+      .forEach(() => slow.querySelector('.events-nav-next').click());
     await wait(700);
     focused.focus();
     releaseCatalog(Response.json({ data: rows }));
@@ -204,18 +238,25 @@ export default async function testLearningAndEvents() {
     assert(document.activeElement === focused && focused.isConnected, 'Background recording discovery does not remove a focused action');
     focused.blur();
     await wait(100);
-    assert(new URL(catchUp.querySelector('.events-card-actions a').href).searchParams.get('talk') === rows[0].title, 'Catch-up links resolve after focus leaves');
-    return ['Curated path routing, completion, recovery, storage fallback and talk context; event registration, timezone safety, calendar actions and catch-up links'];
+    assert(new URL(catchUp.querySelector('.events-card-actions a').href).searchParams.get('talk') === rows[0].title, 'Recording links remain stable after catalog discovery');
+    assert(catchUp.querySelector('a[href="https://example.com/slides"]'), 'Discovered slides appear after focus leaves');
+    pendingCatalog = Promise.reject(new Error('Catalog unavailable'));
+    pendingCatalog.catch(() => {});
+    const failed = document.createElement('div');
+    failed.className = 'events';
+    fixture.append(failed);
+    await decorateEvents(failed);
+    await wait(100);
+    const failedCard = [...failed.querySelectorAll('.events-card')]
+      .find((card) => card.textContent.includes(unmatchedTitle));
+    assert(new URL(failedCard.querySelector('.events-card-actions a').href).searchParams.get('talk') === unmatchedTitle, 'Catalog failure does not remove title-based recording links');
+    return ['Topic collections, unordered browsing, legacy routes, recovery and talk context; event registration, timezone safety, calendar actions and catch-up links'];
   } finally {
     releaseCatalog?.(Response.json({ data: [] }));
     Storage.prototype.getItem = originalGet;
     Storage.prototype.setItem = originalSet;
     window.fetch = originalFetch;
-    history.replaceState(null, '', originalURL);
-    saved.forEach(([key, value]) => {
-      if (value === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, value);
-    });
+    window.history.replaceState(null, '', originalURL);
     fixture.remove();
   }
 }

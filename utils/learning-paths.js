@@ -2,7 +2,7 @@ export const LEARNING_PATHS = [
   {
     id: 'mcp-in-practice',
     title: 'MCP in practice',
-    description: 'Understand MCP, discover servers, and connect REST services to AI clients.',
+    description: 'Talks on MCP, server discovery, and connecting REST services to AI clients.',
     topic: 'MCP',
     steps: [
       { id: 'foundations', title: 'Unlocking the power of MCP' },
@@ -17,7 +17,7 @@ export const LEARNING_PATHS = [
   {
     id: 'building-agentic-systems',
     title: 'Building agentic systems',
-    description: 'Move from agent fundamentals to retrieval, enterprise implementation, and multi-agent design.',
+    description: 'Related talks on AI agents, retrieval, enterprise applications, and multi-agent design.',
     topic: 'AI agents',
     steps: [
       { id: 'foundations', title: 'Building Intelligent Agents' },
@@ -33,7 +33,7 @@ export const LEARNING_PATHS = [
   {
     id: 'evaluating-and-testing-ai',
     title: 'Evaluating and testing AI',
-    description: 'Explore evaluation methods, automated judges, and quality checks for AI systems.',
+    description: 'Talks on evaluation methods, automated judges, and quality checks for AI systems.',
     topic: 'AI quality',
     steps: [
       { id: 'evaluation', title: 'LLM Evaluation for the Real World' },
@@ -64,38 +64,10 @@ export function resolveLearningPaths(recordings) {
   }));
 }
 
-const STORAGE_PREFIX = 'tech-council:learning-path:v1:';
-
-function validCompletions(path, values) {
-  const allowed = new Set(path.steps.map((step) => step.id));
-  return [...values].filter((value) => allowed.has(value));
-}
-
-export function readProgress(path, storage) {
-  try {
-    const source = storage === undefined ? window.localStorage : storage;
-    const values = JSON.parse(source.getItem(`${STORAGE_PREFIX}${path.id}`) || '[]');
-    if (!Array.isArray(values)) throw new Error('Invalid progress');
-    return { completed: new Set(validCompletions(path, values)), persistent: true };
-  } catch {
-    return { completed: new Set(), persistent: false };
-  }
-}
-
-export function saveProgress(path, completed, storage) {
-  try {
-    const source = storage === undefined ? window.localStorage : storage;
-    source.setItem(`${STORAGE_PREFIX}${path.id}`, JSON.stringify(validCompletions(path, completed)));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 export function learningPathUrl(path) {
-  return `/recordings?${new URLSearchParams({ path: path.id })}`;
+  return `/recordings?${new URLSearchParams({ collection: path.id })}`;
 }
 
 export function learningTalkUrl(path, recording) {
-  return `/recordings?${new URLSearchParams({ talk: recording.title, path: path.id })}`;
+  return `/recordings?${new URLSearchParams({ talk: recording.title, collection: path.id })}`;
 }

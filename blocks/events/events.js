@@ -260,17 +260,19 @@ function appendEventActions(body, row, recordings) {
       note.textContent = `${row.schedule.issue} Calendar options will be available once confirmed.`;
       actions.append(note);
     }
-  } else if (row.state === 'past') {
-    const title = normalizeTitle(eventField(row.recordingtitle) || row.title);
-    const recording = recordings.find((item) => normalizeTitle(item.title) === title);
-    const watch = recording
-      ? `/recordings?${new URLSearchParams({ talk: recording.title })}` : eventUrl(row.recordinglink);
+  }
+  if (['past', 'live', 'started'].includes(row.state)) {
+    const title = eventField(row.recordingtitle) || eventField(row.title);
+    const recording = recordings
+      .find((item) => normalizeTitle(item.title) === normalizeTitle(title));
+    const watch = title
+      ? `${RECORDINGS_PATH}?${new URLSearchParams({ talk: title })}` : eventUrl(row.recordinglink);
     const slides = eventUrl(eventField(row.presentationlink) || recording?.presentationlink);
     if (watch) {
       const link = document.createElement('a');
       link.href = watch;
       link.textContent = 'Watch recording';
-      if (!recording) {
+      if (!title) {
         link.target = '_blank';
         link.rel = 'noopener';
       }
@@ -572,17 +574,17 @@ export default async function decorate(block) {
     updateCarousel(block, 0);
   }
 
-  // Catch-up discovery must not delay meeting access or replace a focused action.
-  if (events.some((row) => row.state === 'past')) {
+  // Discover slides without delaying recording links or replacing a focused action.
+  if (events.some((row) => ['past', 'live', 'started'].includes(row.state))) {
     fetchRecordingCatalog().then((recordings) => {
       if (!block.contains(cards[0])) return;
       events.forEach((row, index) => {
-        if (row.state === 'past') {
+        if (['past', 'live', 'started'].includes(row.state)) {
           appendEventActions(cards[index].querySelector('.events-card-body'), row, recordings);
         }
       });
     }).catch(() => {
-      // Authored resources and the recordings-library fallback remain usable.
+      // Title-based recording links and authored resources remain usable.
     });
   }
 }
