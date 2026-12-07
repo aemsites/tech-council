@@ -159,19 +159,6 @@ function autolinkModals(element) {
 function buildAutoBlocks(main) {
   try {
     buildHeroBlock(main);
-    if (main.querySelector('.hero-quote') && main.querySelector('.doc-search')
-      && !main.querySelector('.learning-paths')) {
-      const paths = buildBlock('learning-paths', '');
-      paths.classList.add('compact');
-      const heading = buildBlock('section-heading', 'Talk collections');
-      const events = main.querySelector('.events');
-      if (events?.parentElement?.parentElement === main) events.after(heading, paths);
-      else {
-        const section = document.createElement('div');
-        section.append(heading, paths);
-        main.append(section);
-      }
-    }
   } catch (error) {
     // eslint-disable-next-line no-console
     console.error('Auto Blocking failed', error);

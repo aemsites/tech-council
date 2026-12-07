@@ -143,8 +143,8 @@ Agent Skills directory.
 
 ### Curated talk collections
 
-The homepage automatically shows collections of related talks alongside the existing
-content sections. The recordings library links to `/recordings?view=collections`;
+Talk collections are not currently shown on the homepage.
+The recordings library links to `/recordings?view=collections`;
 an individual collection uses `/recordings?collection=mcp-in-practice`. Talk links
 retain their collection context and link back to the collection. Talks can be
 browsed in any order, without completion controls or progress tracking.
