@@ -262,7 +262,11 @@ export default async function testLearningAndEvents() {
     assert(new URL(failedCard.querySelector('.events-card-actions a').href).searchParams.get('talk') === unmatchedTitle, 'Catalog failure does not remove title-based recording links');
     eventRows = [
       { title: 'Excel date and time', dateTime: '46168.4791666667' },
-      { title: 'Excel date only', dateTime: '46357' },
+      {
+        title: 'Excel date only',
+        dateTime: String(Date.UTC(2099, 0, 24) / 86400000 + 25569),
+        meetingLink: 'https://example.com/date-only',
+      },
       { title: 'GMT date', dateTime: 'Tue, 01 Dec 2026 00:00:00 GMT' },
       { title: 'Legacy date', dateTime: '09-09-2025' },
       ...undatedEvents,
@@ -277,6 +281,10 @@ export default async function testLearningAndEvents() {
     assert(!dateOnly.querySelector('.events-card-time-note'), 'Date-only cards omit missing-time labels');
     assert(!dateOnly.querySelector('.events-card-date').textContent.includes(':'), 'Date-only cards show only the authored date');
     assert(!dateOnly.querySelector('.events-calendar'), 'Date-only cards have no timed calendar export');
+    assert(!dateOnly.textContent.includes('Time unconfirmed'), 'Date-only events have a normal upcoming badge');
+    assert(/^In \d+ days$/.test(dateOnly.querySelector('.events-card-badge').textContent), 'Future date-only events show the date countdown');
+    assert(!dateOnly.querySelector('.events-calendar-note'), 'Date-only events have no calendar confirmation warning');
+    assert(dateOnly.querySelector('a[href="https://example.com/date-only"]'), 'Date-only events retain their meeting link');
     eventRows = undatedEvents;
     const undatedOnly = document.createElement('div');
     undatedOnly.className = 'events';

@@ -159,6 +159,11 @@ to the existing resource search, and speaker names link to the recordings filter
 
 ### Event participation and calendars
 
+Date-only events are supported in the existing `DateTime` column. They show the
+authored date and normal upcoming/past badges, without time-zone warnings or
+timed calendar actions. The events form can use the `date` field type to collect
+only a meeting date; keep its field name `dateTime` for sheet compatibility.
+
 Event cards display confirmed schedules in the viewer's time zone, with the
 original event time where an IANA zone is available. Register opens the authored
 registration service; the site does not create registrations or claim an RSVP

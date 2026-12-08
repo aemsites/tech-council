@@ -132,15 +132,17 @@ function filterAndSortEvents(data) {
 }
 
 /** Whole-day difference between `date` and today, using local-midnight boundaries. */
-function daysUntil(date) {
+function daysUntil(date, dateOnly = false) {
   const today = new Date();
   const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  const dayStart = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const dayStart = dateOnly
+    ? new Date(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+    : new Date(date.getFullYear(), date.getMonth(), date.getDate());
   return Math.round((dayStart - todayStart) / 86400000);
 }
 
-function formatRelativeBadge(date) {
-  const diff = daysUntil(date);
+function formatRelativeBadge(date, dateOnly = false) {
+  const diff = daysUntil(date, dateOnly);
   if (diff <= 0) return 'Today';
   if (diff === 1) return 'Tomorrow';
   return `In ${diff} days`;
@@ -249,7 +251,7 @@ function appendEventActions(body, row, recordings) {
     if (registration) actions.append(actionLink('Register', registration, 'events-card-join'));
     if (meeting) actions.append(actionLink('Join meeting', meeting, 'events-card-meeting'));
     if (row.schedule.calendarReady) actions.append(buildCalendarActions(row));
-    else {
+    else if (!row.schedule.dateOnly) {
       const note = document.createElement('p');
       note.className = 'events-calendar-note';
       note.textContent = `${row.schedule.issue} Calendar options will be available once confirmed.`;
@@ -299,7 +301,8 @@ function buildEventCard(row, recordings) {
     past: 'Past',
     unconfirmed: 'Time unconfirmed',
   };
-  badge.textContent = badges[row.state] || formatRelativeBadge(row.parsedDate);
+  const badgeLabel = row.schedule.dateOnly && row.state === 'unconfirmed' ? '' : badges[row.state];
+  badge.textContent = badgeLabel || formatRelativeBadge(row.parsedDate, row.schedule.dateOnly);
 
   // Tinted top band — gives the card visual weight comparable to the photo
   // band on community cards. Decorative: the full date is repeated below.
