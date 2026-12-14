@@ -79,6 +79,11 @@ export default async function testFjSearch() {
     decorateSearch(invalid);
     assert(invalid.textContent.includes('not configured'), 'Invalid endpoints do not fall back to Content AI');
     decorateSearch(fixture);
+    assert(
+      fixture.querySelector('.fluffyjaws-search-pack-link')?.href
+        === 'https://fluffyjaws.adobe.com/fp/techcouncil',
+      'The Tech Council FluffyPack link is visible',
+    );
     const input = fixture.querySelector('.content-ai-search-field input');
     input.value = 'How does MCP work?';
     fixture.querySelector('.content-ai-search-form').dispatchEvent(new Event('submit', { cancelable: true }));

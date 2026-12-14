@@ -25,4 +25,11 @@ export default function decorate(block) {
     'api-contract': 'tech-council',
     'fj-proxy-url': endpoint,
   });
+  const packLink = document.createElement('a');
+  packLink.className = 'fluffyjaws-search-pack-link';
+  packLink.href = 'https://fluffyjaws.adobe.com/fp/techcouncil';
+  packLink.target = '_blank';
+  packLink.rel = 'noopener noreferrer';
+  packLink.textContent = 'Explore the Tech Council FluffyPack';
+  block.querySelector('form')?.after(packLink);
 }
