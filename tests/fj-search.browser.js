@@ -71,6 +71,16 @@ export default async function testFjSearch() {
     assert(panel.getAttribute('aria-busy') === 'false', 'Answer finishes');
   };
   try {
+    const launcher = buildBlock('fluffyjaws-search', [
+      ['Display Mode', 'launcher'],
+      ['Results Page', '/drafts/fj-search.html'],
+    ]);
+    decorateSearch(launcher);
+    const launcherForm = launcher.querySelector('form');
+    assert(launcherForm.action === `${url.origin}/drafts/fj-search.html`, 'Launcher opens the separate results page');
+    assert(launcherForm.querySelector('textarea[name="q"]'), 'Launcher keeps the Content AI search bar');
+    assert(launcher.querySelector('.content-ai-search-prompt').href.startsWith(launcherForm.action), 'Suggestions open the same results page');
+    assert(!launcher.querySelector('.content-ai-search-ai-section'), 'Launcher does not render inline results');
     const invalid = buildBlock('fluffyjaws-search', [
       ['FJ Proxy URL', 'data:text/plain,invalid'],
       ['Base URL', 'https://example.com/content-ai'],
