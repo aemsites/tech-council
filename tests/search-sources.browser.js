@@ -174,7 +174,7 @@ export default async function testSearchSources() {
     resolveAnswer(new Response('Fixture AI unavailable', { status: 503 }));
     await waitForAnswer();
     assert(panel.textContent.includes('currently unavailable'), 'AI failure remains explicit');
-    assert(!panel.querySelector('.content-ai-search-retry').hidden, 'AI failure retains retry');
+    assert(!panel.querySelector('button.content-ai-search-retry').hidden, 'AI failure retains retry');
     if (window.innerWidth >= 900) {
       assert(panel.getBoundingClientRect().height < 240, 'Desktop failure leaves room for useful results');
     }

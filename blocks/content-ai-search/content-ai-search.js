@@ -11,6 +11,7 @@ import parseRecordingTime, { getRecordingTime, formatRecordingTime } from '../..
 
 let instance = 0;
 const MAX_TOP_UP_REQUESTS = 3;
+const MAX_CHAT_HISTORY_ITEMS = 10;
 const TECH_COUNCIL_ORIGIN = 'https://techcouncil.corp.adobe.com';
 const FALLBACK_IMAGE = new URL('./fallback.svg', import.meta.url).href;
 const PAGE_EXTENSIONS = new Set(['html', 'htm', 'xhtml', 'shtml', 'php', 'asp', 'aspx', 'jsp']);
@@ -25,6 +26,24 @@ function element(tag, className, text) {
   if (className) node.className = `content-ai-search-${className}`;
   if (text) node.textContent = text;
   return node;
+}
+
+function withoutSourceSection(text) {
+  let inSources = false;
+  let inCode = false;
+  return text.split(/\r?\n/).filter((line) => {
+    if (/^\s*```/.test(line)) {
+      inCode = !inCode;
+      return !inSources;
+    }
+    if (inCode) return !inSources;
+    if (/^\s*#{1,6}\s+(?:sources|tech council (?:sources|resources)|references)\s*:?\s*$/i.test(line)) {
+      inSources = true;
+      return false;
+    }
+    if (inSources && /^\s*#{1,6}\s+/.test(line)) inSources = false;
+    return !inSources;
+  }).join('\n');
 }
 
 function safeUrl(value) {
@@ -61,7 +80,44 @@ function sourceKey(value) {
 function resultUrls(item) {
   const data = item.data || item;
   const meta = data.metadata || {};
-  return [data.source, meta.canonical_url, meta.url, meta.source, meta.meta?.url];
+  return [data.url, data.source, meta.canonical_url, meta.url, meta.source, meta.meta?.url];
+}
+
+async function readChatStream(response, onText, onStatus) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  const state = {};
+  const processFrame = (frame) => {
+    const lines = frame.split(/\r?\n/);
+    const event = lines.find((line) => line.startsWith('event:'))?.slice(6).trim();
+    const data = lines.filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trimStart()).join('\n');
+    if (!data) return;
+    const payload = JSON.parse(data);
+    if (event === 'token' && typeof payload.text === 'string') onText(payload.text);
+    if (event === 'status') onStatus(payload.stage);
+    if (event === 'done') state.result = payload;
+    if (event === 'error') throw new Error('Chat stream failed');
+  };
+  try {
+    let finished = false;
+    while (!finished) {
+      // eslint-disable-next-line no-await-in-loop
+      const { value, done } = await reader.read();
+      buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+      if (buffer.length > 2000000) throw new Error('Response too large');
+      const frames = buffer.split(/\r?\n\r?\n/);
+      buffer = frames.pop();
+      frames.forEach(processFrame);
+      finished = done;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  if (!state.result) throw new Error('Incomplete chat stream');
+  return state.result;
 }
 
 function sourcePage(value, sourcePages) {
@@ -134,7 +190,28 @@ async function loadSourcePages(items, text = '') {
 function pageUrl(value, sourcePages) {
   const url = safeUrl(value);
   if (!url) return '';
-  const path = decodedPath(new URL(url).pathname).replace(/\/+$/, '') || '/';
+  const parsedUrl = new URL(url);
+  const path = decodedPath(parsedUrl.pathname).replace(/\/+$/, '') || '/';
+  if (/\.sharepoint\.com$/i.test(parsedUrl.hostname) && /\/tech-talks\//i.test(path)) {
+    const parts = path.split('/').filter(Boolean).map((part) => part.trim());
+    const talksIndex = parts.findIndex((part) => /^tech-talks$/i.test(part));
+    const folder = talksIndex >= 0 ? parts[talksIndex + 1] : '';
+    const file = talksIndex >= 0 ? parts[talksIndex + 2] : '';
+    const candidate = folder || file || '';
+    const cleaned = candidate
+      .replace(/^\d{1,2}-\d{1,2}-\d{4}\s*/i, '')
+      .replace(/\.(?:pptx?|docx?)$/i, '')
+      .replace(/\bmeeting recording\b/ig, '')
+      .replace(/[_-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (cleaned) {
+      const mapped = new URL('/recordings', TECH_COUNCIL_ORIGIN);
+      mapped.searchParams.set('q', cleaned);
+      return mapped.href;
+    }
+  }
+  if (/\.sharepoint\.com$/i.test(parsedUrl.hostname)) return '';
   if (/\/admin(?:\/|\.html?$|$)/i.test(path)) return '';
   const file = path.split('/').pop() || '';
   const extension = file.match(/\.([a-z][a-z\d]*)$/i)?.[1].toLowerCase();
@@ -158,20 +235,38 @@ function pageUrl(value, sourcePages) {
   return /\/fragments(?:\/|\.html?$|$)/i.test(path) ? '' : url;
 }
 
-function appendInline(parent, text, sourcePages) {
-  const tokens = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|https?:\/\/[^\s<>"'`{}]+/g;
+function linkedSiteSources(text) {
+  return Array.from(text.matchAll(/\[([^\]]+)\]\(((?:https?:\/\/|\/)[^\s)]+)\)/g))
+    .filter((match) => {
+      const url = pageUrl(match[2]);
+      return url && sourceKey(url);
+    })
+    .map((match) => ({ title: match[1], url: match[2] }));
+}
+
+function appendInline(parent, text, sourcePages, hideLinks = false) {
+  const tokens = /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|\*\*([^*]+)\*\*|`([^`\n]+)`|\*([^*\n]+)\*|_([^_\n]+)_|https?:\/\/[^\s<>"'`{}]+/g;
   let offset = 0;
   let omitted = false;
   Array.from(text.matchAll(tokens)).forEach((match) => {
     parent.append(document.createTextNode(text.slice(offset, match.index)));
     if (match[3]) {
       const strong = element('strong');
-      omitted = appendInline(strong, match[3], sourcePages) || omitted;
+      omitted = appendInline(strong, match[3], sourcePages, hideLinks) || omitted;
       parent.append(strong);
+    } else if (match[4]) {
+      parent.append(element('code', '', match[4]));
+    } else if (match[5] || match[6]) {
+      const emphasis = element('em');
+      omitted = appendInline(emphasis, match[5] || match[6], sourcePages, hideLinks) || omitted;
+      parent.append(emphasis);
     } else {
       const rawUrl = match[2] || match[0].replace(/[).,;:!?]+$/, '');
       const url = pageUrl(rawUrl, sourcePages);
-      if (url) {
+      if (hideLinks) {
+        if (match[1]) appendInline(parent, match[1], sourcePages, hideLinks);
+        else omitted = true;
+      } else if (url) {
         const label = (match[1] || sourcePage(rawUrl, sourcePages)?.title || rawUrl).replace(
           /https?:\/\/[^\s<>"'`{}]+/g,
           (candidate) => {
@@ -216,31 +311,117 @@ function removeUnmatchedClosingParentheses(node) {
   }
 }
 
-function renderAnswer(container, text, sourcePages) {
+function renderAnswer(container, text, sourcePages, hideLinks = false) {
   container.replaceChildren();
   let list;
-  text.split(/\r?\n/).filter((line) => line.trim()).forEach((line) => {
-    const isItem = /^\s*[-*]\s+/.test(line);
-    if (isItem && !list) {
-      list = element('ul');
+  let code;
+  let table;
+  let quote;
+  let skipTableDivider = false;
+  const lines = text.split(/\r?\n/);
+  const cells = (line) => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/)
+    .map((cell) => cell.trim().replace(/\\\|/g, '|'));
+  const tableDivider = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/;
+  lines.forEach((line, index) => {
+    if (skipTableDivider) {
+      skipTableDivider = false;
+      return;
+    }
+    if (/^\s*```/.test(line)) {
+      if (code) code = null;
+      else {
+        const pre = element('pre');
+        code = element('code');
+        pre.append(code);
+        container.append(pre);
+      }
+      list = null;
+      table = null;
+      quote = null;
+      return;
+    }
+    if (code) {
+      code.append(document.createTextNode(`${line}\n`));
+      return;
+    }
+    if (!line.trim()) {
+      list = null;
+      table = null;
+      quote = null;
+      return;
+    }
+    if (/^\s*:::(?:(?:end)?canvas\b.*)?\s*$/.test(line)) return;
+    if (line.includes('|') && tableDivider.test(lines[index + 1] || '')) {
+      const wrapper = element('div', 'answer-table-wrap');
+      table = element('table', 'answer-table');
+      const head = element('thead');
+      const row = element('tr');
+      cells(line).forEach((cell) => {
+        const node = element('th');
+        node.scope = 'col';
+        appendInline(node, cell, sourcePages, hideLinks);
+        row.append(node);
+      });
+      head.append(row);
+      table.append(head, element('tbody'));
+      wrapper.append(table);
+      container.append(wrapper);
+      list = null;
+      quote = null;
+      skipTableDivider = true;
+      return;
+    }
+    if (table && line.includes('|')) {
+      const row = element('tr');
+      cells(line).forEach((cell) => {
+        const node = element('td');
+        appendInline(node, cell, sourcePages, hideLinks);
+        row.append(node);
+      });
+      table.querySelector('tbody').append(row);
+      return;
+    }
+    table = null;
+    const quoted = line.match(/^\s*>\s?(.*)$/);
+    if (quoted) {
+      if (!quote) {
+        quote = element('blockquote');
+        container.append(quote);
+      }
+      const paragraph = element('p');
+      appendInline(paragraph, quoted[1], sourcePages, hideLinks);
+      quote.append(paragraph);
+      list = null;
+      return;
+    }
+    quote = null;
+    const heading = line.match(/^\s*(#{1,6})\s+(.+)$/);
+    const bullet = line.match(/^\s*(?:[-*]\s+|\d+[.)]\s+)/);
+    const listTag = bullet && /^\s*\d/.test(line) ? 'ol' : 'ul';
+    if (bullet && (!list || list.tagName.toLowerCase() !== listTag)) {
+      list = element(listTag);
       container.append(list);
     }
-    const node = element(isItem ? 'li' : 'p');
+    let tag = 'p';
+    if (bullet) tag = 'li';
+    else if (heading) tag = heading[1].length <= 2 ? 'h3' : 'h4';
+    const node = element(tag);
     const omitted = appendInline(
       node,
-      line.replace(/^\s*(?:[-*]\s+|#{1,6}\s+)/, '').trim(),
+      (heading ? heading[2] : line.slice(bullet ? bullet[0].length : 0)).trim(),
       sourcePages,
+      hideLinks,
     );
     if (omitted) removeUnmatchedClosingParentheses(node);
     // Drop citation-only lines when their URL is excluded.
     if (omitted && /^(?:[^:]*:)?[\s.,;:!?-]*$/.test(node.textContent.replace(/`/g, ''))) return;
-    if (isItem) list.append(node);
+    if (bullet) list.append(node);
     else {
       list = null;
       container.append(node);
     }
   });
-  container.querySelectorAll('ul').forEach((node) => {
+  container.querySelectorAll('ul, ol').forEach((node) => {
     if (node.children.length) return;
     const previous = node.previousElementSibling;
     if (previous?.tagName === 'P' && previous.textContent.trim().endsWith(':')) previous.remove();
@@ -250,6 +431,14 @@ function renderAnswer(container, text, sourcePages) {
 
 function metadataText(value) {
   return typeof value === 'string' && value.trim() !== '0' ? value.trim() : '';
+}
+
+function fluffyJawsUrl(query, fluffypackSlug, fluffypackUuid) {
+  const url = new URL('https://fluffyjaws.adobe.com/');
+  if (query) url.searchParams.set('q', query);
+  if (fluffypackSlug) url.searchParams.set('fluffypack', fluffypackSlug);
+  if (fluffypackUuid) url.searchParams.set('fluffypack_uuid', fluffypackUuid);
+  return url.href;
 }
 
 function resultDate(value) {
@@ -283,7 +472,9 @@ function normalizeResult(item, sourcePages, query = '') {
   const parsed = new URL(url);
   const requestedTalk = sourceKey(source).startsWith('/recordings?talk=')
     ? new URL(safeUrl(source)).searchParams.get('talk') : '';
-  const librarySearch = !!requestedTalk && !parsed.searchParams.has('talk');
+  const librarySearch = (!!requestedTalk && !parsed.searchParams.has('talk'))
+    || (/\.sharepoint\.com$/i.test(new URL(safeUrl(source)).hostname)
+      && parsed.pathname === '/recordings' && parsed.searchParams.has('q'));
   const time = librarySearch ? null : getRecordingTime(parsed)
     ?? parseRecordingTime(data.startSeconds)
     ?? parseRecordingTime(meta.startSeconds);
@@ -298,7 +489,7 @@ function normalizeResult(item, sourcePages, query = '') {
   const page = sourcePage(source, sourcePages);
   const recording = !!requestedTalk || sourceKey(url).startsWith('/recordings?talk=');
   const talkTitle = recording ? parsed.searchParams.get('talk') : '';
-  const title = librarySearch ? `Search recordings: ${requestedTalk}`
+  const title = librarySearch ? `Search recordings: ${requestedTalk || meta.title || data.title || parsed.searchParams.get('q')}`
     : page?.title || talkTitle || meta.title || data.title || label;
   const genericDescription = recording && metadataText(meta.title).toLowerCase() === 'recordings';
   const authoredDescription = page?.description
@@ -545,18 +736,26 @@ function promptChips(value, action) {
   return list;
 }
 
-export default function decorate(block) {
-  const config = readBlockConfig(block);
+export default function decorate(block, overrides = {}) {
+  const config = { ...readBlockConfig(block), ...overrides };
   const baseUrl = safeUrl(config['base-url']);
   const source = config['content-source'];
   const techCouncilProxy = config['api-contract'] === 'tech-council';
   const size = Math.max(1, Math.min(50, parseInt(config['results-size'], 10) || 10));
   const aiEnabled = config['ai-search-mode-enabled'] !== 'false';
+  const aiProvider = (config['ai-provider'] || 'content-ai').toLowerCase();
+  const fjProxyUrl = safeUrl(config['fj-proxy-url'] || '');
+  const fluffypackSlug = (config['fluffypack-slug'] || '').trim();
+  const fluffypackUuid = (config['fluffypack-uuid'] || '').trim();
+  const fjMode = aiProvider === 'fj';
+  const fjBackendMode = fjMode && !!fjProxyUrl;
+  const fjClientOnly = aiProvider === 'fj' && !fjProxyUrl;
   const retryEnabled = config['gen-search-error-retry-visible'] !== 'false';
   const prefix = config.id || `content-ai-search-${instance += 1}`;
   const layout = config['results-layout'] === 'card' ? 'card' : 'list';
 
   block.replaceChildren();
+  block.classList.toggle('content-ai-search-fj', fjBackendMode);
   if (config.id) block.id = config.id;
   const launcher = config['display-mode'] === 'launcher';
   const {
@@ -567,13 +766,14 @@ export default function decorate(block) {
     launcher ? safeUrl(config['results-page'] || '/search') : window.location.pathname,
     launcher,
   );
+  if (fjBackendMode) input.maxLength = 500;
   if (launcher) {
     block.classList.add('content-ai-search-launcher');
     block.append(form, promptChips(config.suggestions, form.action));
     return;
   }
 
-  if (!baseUrl || !source) {
+  if ((!baseUrl || !source) && !fjBackendMode) {
     block.append(element('p', 'error', 'Search is not configured. Please contact the site team.'));
     return;
   }
@@ -611,20 +811,24 @@ export default function decorate(block) {
   const answer = element('div', 'answer');
   const answerText = element('div', 'answer-text');
   const sourceDisclosure = element('details', 'source-disclosure');
-  const sourceSummary = element('summary', 'source-summary', 'Sources');
+  const sourceSummary = element('summary', 'source-summary', fjBackendMode ? 'Resources' : 'Sources');
   const sourceCount = element('span', 'source-count');
   sourceSummary.append(' ', sourceCount);
   const sources = element('ol', 'sources');
   sources.setAttribute('role', 'list');
   sourceDisclosure.append(sourceSummary, sources);
   const actions = element('div', 'answer-actions');
+  const openInFj = element('a', 'retry', 'Continue in FluffyJaws');
+  openInFj.target = '_blank';
+  openInFj.rel = 'noopener noreferrer';
+  openInFj.hidden = true;
   const copy = element('button', 'copy');
   copy.type = 'button';
   copy.setAttribute('aria-label', 'Copy answer');
   copy.title = 'Copy answer';
   const copyStatus = element('span', 'copy-status');
   copyStatus.setAttribute('role', 'status');
-  actions.append(copy, copyStatus);
+  actions.append(openInFj, copy, copyStatus);
   answer.append(
     answerText,
     sourceDisclosure,
@@ -644,14 +848,49 @@ export default function decorate(block) {
   if (config['notice-text']) block.append(element('p', 'notice', config['notice-text']));
   if (aiEnabled) {
     panels.ai = element('section', 'ai-section');
-    const heading = element('h2', 'ai-heading', 'AI Search Results');
+    const heading = element('h2', 'ai-heading', fjClientOnly ? 'FluffyJaws Conversational Search' : 'AI Search Results');
     heading.id = `${prefix}-ai-heading`;
     panels.ai.setAttribute('aria-labelledby', heading.id);
     const body = element('div', 'ai-panel');
-    body.append(answerStatus, answer, retryAnswer);
+    const conversation = element('div', 'conversation');
+    conversation.setAttribute('aria-label', 'Earlier messages');
+    const currentQuestion = element('div', 'current-question');
+    const questionText = element('p', 'question-text');
+    currentQuestion.append(element('span', 'question-label', 'Your question'), questionText);
+    currentQuestion.hidden = !fjBackendMode;
+    const startChat = element('button', 'start-chat', 'Continue in AI mode');
+    startChat.type = 'button';
+    startChat.hidden = true;
+    const followup = element('form', 'followup');
+    followup.id = `${prefix}-followup-form`;
+    startChat.setAttribute('aria-controls', followup.id);
+    startChat.setAttribute('aria-expanded', 'false');
+    const followupLabel = element('label', '', 'Ask a follow-up');
+    followupLabel.htmlFor = `${prefix}-followup`;
+    const followupField = element('div', 'followup-field');
+    const followupInput = element('input', 'followup-input');
+    followupInput.id = followupLabel.htmlFor;
+    followupInput.type = 'text';
+    followupInput.maxLength = 500;
+    followupInput.placeholder = 'Ask about these results...';
+    const followupSubmit = element('button', '', 'Send');
+    followupSubmit.type = 'submit';
+    const newSearch = element('button', 'new-search', 'New search');
+    newSearch.type = 'button';
+    followupField.append(followupInput, followupSubmit);
+    followup.append(followupLabel, followupField, newSearch);
+    followup.hidden = true;
+    body.append(conversation, currentQuestion, answerStatus, answer);
+    body.append(retryAnswer, startChat, followup);
+    panels.conversation = conversation;
+    panels.questionText = questionText;
+    panels.followup = followup;
+    panels.startChat = startChat;
+    panels.followupInput = followupInput;
+    panels.newSearch = newSearch;
     const header = element('div', 'ai-header');
     const title = element('div', 'ai-title');
-    title.append(heading, element('p', 'attribution', 'Powered by AEM content AI'));
+    title.append(heading, element('p', 'attribution', fjMode ? 'Powered by FluffyJaws' : 'Powered by AEM content AI'));
     header.append(title, disclaimer);
     panels.ai.append(header, body);
     block.append(panels.ai);
@@ -664,6 +903,7 @@ export default function decorate(block) {
   let results = [];
   let resultsController;
   let answerController;
+  let chatHistory = [];
   const filterControls = {};
 
   function updateUrl() {
@@ -730,7 +970,11 @@ export default function decorate(block) {
       resultsStatus.textContent = filtered
         ? `${visible.length} of ${results.length} returned results shown.`
         : `${visible.length} result${visible.length === 1 ? '' : 's'} shown.`;
-    } else resultsStatus.textContent = 'No results found. Try a different query.';
+    } else {
+      resultsStatus.textContent = fjBackendMode
+        ? 'No Tech Council page links were included in this answer.'
+        : 'No results found. Try a different query.';
+    }
   }
 
   if (techCouncilProxy) {
@@ -805,12 +1049,22 @@ export default function decorate(block) {
   }
 
   async function loadResults(append = false) {
+    if (fjBackendMode) {
+      if (!append) {
+        results = [];
+        cursor = null;
+        resultsList.replaceChildren();
+        resultsStatus.textContent = 'Finding sources...';
+        more.hidden = true;
+      }
+      return;
+    }
     if (resultsController || !query) return;
     const currentVersion = version;
     const currentQuery = query;
     const controller = new AbortController();
     resultsController = controller;
-    const timeout = setTimeout(() => controller.abort(), 60000);
+    const timeout = setTimeout(() => controller.abort(), fjBackendMode ? 185000 : 60000);
     panels.results.setAttribute('aria-busy', 'true');
     resultsStatus.textContent = append ? 'Loading more results…' : 'Searching…';
     retryResults.hidden = true;
@@ -877,28 +1131,111 @@ export default function decorate(block) {
     const currentVersion = version;
     const controller = new AbortController();
     answerController = controller;
-    const timeout = setTimeout(() => controller.abort(), 60000);
+    if (fjBackendMode) panels.questionText.textContent = query;
+    const timeout = setTimeout(() => controller.abort(), fjBackendMode ? 185000 : 60000);
     panels.ai.setAttribute('aria-busy', 'true');
     answerStatus.classList.remove('content-ai-search-visually-hidden');
     answerStatus.textContent = 'Generating answer…';
     retryAnswer.hidden = true;
     answer.hidden = true;
     try {
-      const data = await request('gensearch', { query }, controller.signal);
+      if (fjClientOnly) {
+        openInFj.href = fluffyJawsUrl(query, fluffypackSlug, fluffypackUuid);
+        openInFj.hidden = false;
+        answerText.replaceChildren(element('p', '', `Open FluffyJaws to continue this query: "${query}"`));
+        sources.replaceChildren();
+        sourceDisclosure.hidden = true;
+        sourceDisclosure.open = false;
+        answer.hidden = false;
+        answerStatus.textContent = 'FluffyJaws opens in a new tab for conversational answers.';
+        answerStatus.classList.remove('content-ai-search-visually-hidden');
+        return;
+      }
+
+      const data = aiProvider === 'fj'
+        ? await fetch(fjProxyUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
+          body: JSON.stringify({
+            message: query,
+            intent: chatHistory.length ? 'chat' : 'search',
+            ...(chatHistory.length ? { history: chatHistory } : {}),
+            ...(fluffypackSlug ? { fluffypackSlug } : {}),
+            ...(fluffypackUuid ? { fluffypackUuid } : {}),
+          }),
+          signal: controller.signal,
+        }).then(async (response) => {
+          if (!response.ok) throw new Error('FluffyJaws request failed');
+          if (!response.headers.get('content-type')?.includes('text/event-stream')) return response.json();
+          let streamed = '';
+          return readChatStream(response, (token) => {
+            if (currentVersion !== version) return;
+            streamed += token;
+            renderAnswer(answerText, withoutSourceSection(streamed), undefined, true);
+            answer.hidden = false;
+            sourceDisclosure.hidden = true;
+            actions.hidden = true;
+            answerStatus.textContent = 'Answering...';
+            answerStatus.classList.add('content-ai-search-visually-hidden');
+          }, (stage) => {
+            if (currentVersion !== version) return;
+            if (stage === 'searching') answerStatus.textContent = 'Searching Tech Council resources...';
+            if (stage === 'answering') answerStatus.textContent = 'Preparing your answer...';
+          });
+        })
+        : await request('gensearch', { query }, controller.signal);
       if (currentVersion !== version) return;
-      if (typeof data.result !== 'string') throw new Error('Invalid answer response');
-      const hits = (Array.isArray(data.hits) ? data.hits : []).filter(Boolean);
-      const sourcePages = techCouncilProxy ? await loadSourcePages(hits, data.result) : undefined;
+      const answerResult = typeof data.result === 'string' ? data.result : '';
+      const answerReply = typeof data.reply === 'string' ? data.reply : '';
+      const finalAnswer = answerResult || answerReply;
+      if (!finalAnswer) throw new Error('Invalid answer response');
+      let answerHits = [];
+      if (Array.isArray(data.hits)) answerHits = data.hits;
+      else if (Array.isArray(data.sources)) answerHits = data.sources;
+      const hits = [...answerHits.filter(Boolean), ...linkedSiteSources(finalAnswer)];
+      const sourcePages = techCouncilProxy ? await loadSourcePages(hits, finalAnswer) : undefined;
       if (currentVersion !== version) return;
-      renderAnswer(answerText, data.result, sourcePages);
+      chatHistory = [
+        ...chatHistory,
+        { role: 'user', content: query },
+        { role: 'assistant', content: finalAnswer.slice(0, 4000) },
+      ].slice(-MAX_CHAT_HISTORY_ITEMS);
+      actions.hidden = false;
+      if (fjBackendMode && panels.followup.hidden) panels.startChat.hidden = false;
+      openInFj.hidden = true;
+      renderAnswer(
+        answerText,
+        fjBackendMode ? withoutSourceSection(finalAnswer) : finalAnswer,
+        sourcePages,
+        fjBackendMode,
+      );
       sources.replaceChildren();
       const seen = new Set();
       hits.forEach((hit) => {
-        const result = normalizeResult(hit, sourcePages, query);
-        if (!result || seen.has(result.key)) return;
-        seen.add(result.key);
-        sources.append(sourceCard(result, sources.children.length + 1));
+        const normalizedSource = normalizeResult(hit, sourcePages, query);
+        if (!normalizedSource || seen.has(normalizedSource.key)) return;
+        seen.add(normalizedSource.key);
+        sources.append(sourceCard(normalizedSource, sources.children.length + 1));
       });
+      if (fjBackendMode) {
+        const nextResults = hits.map((hit) => normalizeResult(hit, sourcePages, query))
+          .filter(Boolean)
+          .filter((item, index, list) => (
+            list.findIndex((other) => other.key === item.key) === index
+          ));
+        const previousResults = !nextResults.length && chatHistory.length > 2 && results.length;
+        if (!previousResults) results = nextResults;
+        if (previousResults) {
+          results.forEach((result) => {
+            sources.append(sourceCard(result, sources.children.length + 1));
+          });
+        }
+        cursor = null;
+        renderResults();
+        if (previousResults) resultsStatus.textContent += ' Showing resources from the previous answer.';
+        if (results.length) resultsStatus.textContent += ' AI-suggested links; check availability.';
+        more.hidden = true;
+      }
       sourceDisclosure.hidden = !sources.children.length;
       sourceDisclosure.open = false;
       sourceCount.textContent = String(sources.children.length);
@@ -907,8 +1244,15 @@ export default function decorate(block) {
       answerStatus.classList.toggle('content-ai-search-visually-hidden', !answer.hidden);
     } catch {
       if (currentVersion !== version) return;
+      answerStatus.classList.remove('content-ai-search-visually-hidden');
+      answer.hidden = true;
+      actions.hidden = false;
+      if (fjBackendMode && !chatHistory.length) {
+        resultsStatus.textContent = 'Sources are unavailable. Try again.';
+      }
       answerStatus.textContent = 'An AI answer is currently unavailable. Try again or browse the results below.';
       retryAnswer.hidden = !retryEnabled;
+      openInFj.hidden = true;
     } finally {
       clearTimeout(timeout);
       if (currentVersion === version) {
@@ -946,6 +1290,16 @@ export default function decorate(block) {
     retryAnswer.hidden = true;
     copyStatus.textContent = '';
     copy.disabled = false;
+    openInFj.hidden = true;
+    openInFj.href = '';
+    chatHistory = [];
+    if (panels.conversation) panels.conversation.replaceChildren();
+    if (panels.followup) {
+      panels.followup.hidden = true;
+      panels.followupInput.value = '';
+      panels.startChat.hidden = true;
+      panels.startChat.setAttribute('aria-expanded', 'false');
+    }
     resultsStatus.textContent = 'Enter a query to search.';
     answerStatus.textContent = 'Enter a query to generate an answer.';
     modes.forEach((mode) => panels[mode].setAttribute('aria-busy', 'false'));
@@ -966,6 +1320,32 @@ export default function decorate(block) {
     event.preventDefault();
     search();
   });
+  if (panels.followup) {
+    panels.startChat.addEventListener('click', () => {
+      panels.followup.hidden = false;
+      panels.startChat.setAttribute('aria-expanded', 'true');
+      panels.startChat.hidden = true;
+      panels.followupInput.focus();
+    });
+    panels.followup.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const next = panels.followupInput.value.trim();
+      if (!next || answerController) return;
+      const previous = element('div', 'turn');
+      previous.append(element('p', 'turn-query', query), answerText.cloneNode(true));
+      panels.conversation.append(previous);
+      query = next;
+      panels.followupInput.value = '';
+      loadAnswer();
+    });
+    panels.newSearch.addEventListener('click', () => {
+      input.value = '';
+      reset();
+      updateInput();
+      updateUrl();
+      input.focus();
+    });
+  }
   input.addEventListener('input', () => {
     clear.hidden = !input.value;
     if (!input.value.trim()) {

@@ -32,6 +32,23 @@
   white-space: nowrap;
 }
 
+.fj-search-preview main h1 {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0 0 8px;
+  overflow: visible;
+  clip-path: none;
+  font-size: clamp(32px, 4vw, 48px);
+  line-height: 1.15;
+  white-space: normal;
+}
+
+.fj-search-intro {
+  margin: 0 0 28px;
+  color: var(--text-muted);
+}
+
 .content-ai-search-visually-hidden {
   position: absolute;
   width: 1px;
@@ -408,6 +425,96 @@
   background: #f4f6fa;
 }
 
+.content-ai-search-fj .content-ai-search-ai-panel {
+  min-height: 0;
+  background: var(--background-color);
+}
+
+.content-ai-search-fj .content-ai-search-form {
+  margin-bottom: 32px;
+}
+
+.content-ai-search-conversation:empty {
+  display: none;
+}
+
+.content-ai-search-turn {
+  padding-bottom: 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.content-ai-search-turn-query {
+  margin: 0 0 12px;
+  font-weight: 700;
+}
+
+.content-ai-search-current-question {
+  margin-bottom: 24px;
+  padding: 14px 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-tint-light);
+}
+
+.content-ai-search-question-label {
+  display: block;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.content-ai-search-question-text {
+  margin: 4px 0 0;
+  color: var(--text-color);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.content-ai-search button.content-ai-search-start-chat {
+  margin-top: 20px;
+}
+
+.content-ai-search-followup {
+  margin-top: 28px;
+  padding-top: 24px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.content-ai-search-followup label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 700;
+}
+
+.content-ai-search-followup-field {
+  display: flex;
+  gap: 10px;
+}
+
+.content-ai-search-followup-input {
+  box-sizing: border-box;
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--tc-gray-300);
+  border-radius: 10px;
+  background: var(--background-color);
+  color: var(--text-color);
+  font: inherit;
+}
+
+.content-ai-search button.content-ai-search-new-search {
+  min-height: 0;
+  margin-top: 12px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--link-color);
+  text-decoration: underline;
+}
+
 @media (width >= 900px) {
   .content-ai-search-ai-panel {
     min-height: 0;
@@ -666,6 +773,81 @@
 
 .content-ai-search-answer-text > :first-child {
   margin-block-start: 0;
+}
+
+.content-ai-search-answer-text :is(h3, h4) {
+  margin: 1.5em 0 0.5em;
+  color: var(--text-color);
+  font-size: 1.1em;
+  line-height: 1.35;
+}
+
+.content-ai-search-answer-text :is(p, ul, ol, pre) {
+  margin-block: 0 1em;
+}
+
+.content-ai-search-answer-text :is(ul, ol) {
+  padding-inline-start: 1.5em;
+}
+
+.content-ai-search-answer-text code {
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  background: var(--surface-tint-light);
+  color: var(--text-color);
+  font-size: 0.9em;
+}
+
+.content-ai-search-answer-text pre {
+  max-width: 100%;
+  padding: 16px;
+  overflow-x: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-tint-light);
+}
+
+.content-ai-search-answer-text pre code {
+  padding: 0;
+  background: transparent;
+  white-space: pre;
+}
+
+.content-ai-search-answer-text blockquote {
+  margin: 1em 0;
+  padding: 14px 18px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--surface-tint-light);
+}
+
+.content-ai-search-answer-text blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+.content-ai-search-answer-table-wrap {
+  max-width: 100%;
+  margin-block: 1em;
+  overflow-x: auto;
+}
+
+.content-ai-search-answer-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.94em;
+}
+
+.content-ai-search-answer-table :is(th, td) {
+  min-width: 120px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  text-align: left;
+  vertical-align: top;
+}
+
+.content-ai-search-answer-table th {
+  background: var(--surface-tint-light);
+  color: var(--text-color);
 }
 
 .content-ai-search-source-disclosure {

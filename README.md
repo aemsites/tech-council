@@ -336,6 +336,17 @@ cursor or limit parameters, so this contract does not show Load more or apply
 Results Size. Without this contract setting, the block preserves the original
 `search` / `gensearch` API, hybrid query payload, and cursor pagination.
 
+For a **Tech Council–only frontend mode (no backend owned by this site)**,
+set `AI Provider` to `fj` and leave `FJ Proxy URL` empty.
+Search results still come from the configured Content AI base URL, while the
+AI panel becomes a contextual handoff button that opens FluffyJaws in a new tab
+with the current query. Optional `FluffyPack Slug`/`FluffyPack UUID` values are
+added to the handoff URL for pack scoping.
+
+For a **server-mediated mode** (optional), provide `FJ Proxy URL` and implement
+that endpoint with server-side credentials. In this mode the AI answer panel is
+rendered inline from FluffyJaws responses.
+
 For a **local preview using the Tech Council index**, start the AEM preview on
 port 3002, then run `node tools/content-ai-preview.mjs` and open
 `http://localhost:3003/` or `http://localhost:3003/search`.
@@ -344,6 +355,40 @@ The helper injects the search metadata into the local homepage and maps
 the browser to the Tech Council proxy, exercising its CORS configuration.
 The helper listens only on loopback and does not relay search requests or use
 API credentials. **Do not enter personal or sensitive information.**
+
+### FluffyJaws search
+
+The **FluffyJaws Search** block uses the backend chat endpoint for the initial
+AI search and follow-up conversation. It does not call Content AI. The block
+reuses the existing search presentation and shows resource links supplied by
+FluffyJaws; those links may be incomplete or unavailable.
+
+Author a two-column **FluffyJaws Search** block:
+
+| Key | Value |
+| --- | --- |
+| FJ Proxy URL | Backend chat endpoint; defaults to `/api/chat` |
+| Placeholder | Optional search input hint |
+| Results Layout | `list` (default) or `card` |
+| Disclaimer Text | Approved AI disclaimer |
+
+The backend chooses its pack using `FJ_PACK_UUID` and keeps credentials on the
+server. Configure authentication and authorization on the backend before
+exposing private pack knowledge. See the backend README for configuration and
+the `/api/chat` contract.
+
+For a **local FluffyJaws preview**, start the AEM preview on port 3002, then run:
+
+```sh
+node tools/fj-content-ai-preview.mjs
+```
+
+Then open `http://localhost:3004/fj`.
+The local helper uses the `fj` CLI session or `FJ_API_TOKEN`, listens only on
+loopback, and sends requests to FluffyJaws. The draft's FluffyPack Slug selects
+the pack for this preview; the production backend uses its server-side UUID.
+
+### Authoring Content AI search
 
 To enable the dedicated page on EDS, author a `/search` page with a
 **Content AI Search** two-column block table:
@@ -358,6 +403,10 @@ To enable the dedicated page on EDS, author a `/search` page with a
 | Results Size | `10` (1–50; original API contract only) |
 | Results Layout | `list` (default) or `card` |
 | AI Search Mode Enabled | `true` |
+| AI Provider | `content-ai` (default) or `fj` |
+| FJ Proxy URL | Optional; enables inline FluffyJaws answers when set |
+| FluffyPack Slug | Optional FluffyPack scope |
+| FluffyPack UUID | Optional FluffyPack scope |
 | Gen Search Error Retry Visible | `true` |
 | Disclaimer Text | Approved AI disclaimer |
 | Notice Text | Optional visible source/privacy notice |
