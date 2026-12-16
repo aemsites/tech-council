@@ -3,6 +3,7 @@ import decorateHero from '../blocks/hero-quote/hero-quote.js';
 import decorateFooter from '../blocks/footer/footer.js';
 import decorateEvents from '../blocks/events/events.js';
 import decorateIconCards from '../blocks/icon-cards/icon-cards.js';
+import decorateFjsearch from '../blocks/fjsearch/fjsearch.js';
 import { decorateMain } from '../scripts/scripts.js';
 import { loadCSS } from '../scripts/aem.js';
 import initMotion from '../scripts/motion.js';
@@ -85,7 +86,12 @@ export default async function testUIBlocks() {
     const authored = document.createElement('main');
     authored.innerHTML = '<div><div class="fjsearch"> </div><div class="fjsearch"><p>Authored content</p></div></div>';
     decorateMain(authored);
-    assert(authored.querySelectorAll('.fjsearch').length === 1, 'Only the empty retired search block is removed');
+    assert(authored.querySelectorAll('.fjsearch').length === 2, 'The FluffyJaws block remains available for decoration');
+    const [emptyFjsearch, authoredFjsearch] = authored.querySelectorAll('.fjsearch');
+    decorateFjsearch(emptyFjsearch);
+    decorateFjsearch(authoredFjsearch);
+    assert(emptyFjsearch.querySelector('a')?.href === 'https://fluffyjaws.adobe.com/fp/techcouncil', 'The empty block links to the Tech Council FluffyPack');
+    assert(!authoredFjsearch.querySelector('a'), 'Existing authored block content is not replaced');
     assert(authored.textContent.includes('Authored content'), 'Authored search content is not discarded');
 
     const iconCards = document.createElement('div');

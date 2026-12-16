@@ -171,9 +171,6 @@ function buildAutoBlocks(main) {
  */
 // eslint-disable-next-line import/prefer-default-export
 export function decorateMain(main) {
-  main.querySelectorAll('.fjsearch').forEach((block) => {
-    if (!block.children.length && !block.textContent.trim()) block.remove();
-  });
   // hopefully forward compatible button decoration
   decorateButtons(main);
   decorateIcons(main);
